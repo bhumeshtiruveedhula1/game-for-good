@@ -120,12 +120,6 @@
 }
 
 /* Modal sizing polish for 1366x768 & 1920x1080 */
-#modal-js-example .modal-card,
-#modal-js-example .menu-container {
-    max-height: calc(100vh - 28px);
-    overflow-y: auto;
-}
-
 #modalDetails .modal-card {
     width: min(960px, calc(100vw - 32px));
     max-height: calc(100vh - 36px);
