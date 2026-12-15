@@ -1,0 +1,356 @@
+{
+  "seed": 42,
+  "duplicates": 0,
+  "missing": 0,
+  "combinations": {
+    "floodwall+sandbag": 6862,
+    "floodwall+floodwall": 16313,
+    "sandbag+sandbag": 825
+  },
+  "scenarios": [
+    {
+      "scenarioId": "iowa_city/clean",
+      "split": "train",
+      "defenses": [],
+      "eligible": 20877,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "iowa_city/partial_defended",
+      "split": "train",
+      "defenses": [
+        {
+          "type": "elevate",
+          "row": 37,
+          "column": 48,
+          "level": 3,
+          "cost": 81400
+        },
+        {
+          "type": "elevate",
+          "row": 34,
+          "column": 42,
+          "level": 7,
+          "cost": 60200
+        },
+        {
+          "type": "floodwall",
+          "row": 25,
+          "column": 33,
+          "level": 3,
+          "cost": 57200
+        },
+        {
+          "type": "floodwall",
+          "row": 30,
+          "column": 43,
+          "level": 4,
+          "cost": 47500
+        }
+      ],
+      "eligible": 20849,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "davenport/clean",
+      "split": "train",
+      "defenses": [],
+      "eligible": 18613,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "davenport/partial_defended",
+      "split": "train",
+      "defenses": [
+        {
+          "type": "elevate",
+          "row": 20,
+          "column": 1,
+          "level": 7,
+          "cost": 1720000
+        },
+        {
+          "type": "elevate",
+          "row": 11,
+          "column": 37,
+          "level": 4,
+          "cost": 390000
+        },
+        {
+          "type": "floodwall",
+          "row": 36,
+          "column": 38,
+          "level": 1,
+          "cost": 15200
+        },
+        {
+          "type": "floodwall",
+          "row": 35,
+          "column": 23,
+          "level": 3,
+          "cost": 40040
+        }
+      ],
+      "eligible": 18587,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "greenville/clean",
+      "split": "train",
+      "defenses": [],
+      "eligible": 18147,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "greenville/partial_defended",
+      "split": "train",
+      "defenses": [
+        {
+          "type": "elevate",
+          "row": 14,
+          "column": 22,
+          "level": 9,
+          "cost": 105600
+        },
+        {
+          "type": "floodwall",
+          "row": 32,
+          "column": 26,
+          "level": 1,
+          "cost": 10640
+        },
+        {
+          "type": "elevate",
+          "row": 39,
+          "column": 21,
+          "level": 7,
+          "cost": 94600
+        },
+        {
+          "type": "elevate",
+          "row": 0,
+          "column": 19,
+          "level": 8,
+          "cost": 63000
+        }
+      ],
+      "eligible": 18132,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "st_bernard/clean",
+      "split": "train",
+      "defenses": [],
+      "eligible": 18578,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "st_bernard/partial_defended",
+      "split": "train",
+      "defenses": [
+        {
+          "type": "elevate",
+          "row": 14,
+          "column": 16,
+          "level": 4,
+          "cost": 85800
+        },
+        {
+          "type": "floodwall",
+          "row": 5,
+          "column": 18,
+          "level": 4,
+          "cost": 47500
+        },
+        {
+          "type": "elevate",
+          "row": 9,
+          "column": 16,
+          "level": 1,
+          "cost": 42000
+        },
+        {
+          "type": "elevate",
+          "row": 12,
+          "column": 18,
+          "level": 5,
+          "cost": 88000
+        }
+      ],
+      "eligible": 18555,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "cedar_rapids/clean",
+      "split": "validation",
+      "defenses": [],
+      "eligible": 20214,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "cedar_rapids/partial_defended",
+      "split": "validation",
+      "defenses": [
+        {
+          "type": "elevate",
+          "row": 5,
+          "column": 31,
+          "level": 8,
+          "cost": 450000
+        },
+        {
+          "type": "floodwall",
+          "row": 21,
+          "column": 29,
+          "level": 1,
+          "cost": 10640
+        },
+        {
+          "type": "floodwall",
+          "row": 19,
+          "column": 29,
+          "level": 3,
+          "cost": 57200
+        },
+        {
+          "type": "elevate",
+          "row": 39,
+          "column": 19,
+          "level": 9,
+          "cost": 105600
+        }
+      ],
+      "eligible": 20187,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "des_moines/clean",
+      "split": "test",
+      "defenses": [],
+      "eligible": 20603,
+      "sampled": 2000
+    },
+    {
+      "scenarioId": "des_moines/partial_defended",
+      "split": "test",
+      "defenses": [
+        {
+          "type": "elevate",
+          "row": 31,
+          "column": 25,
+          "level": 1,
+          "cost": 120000
+        },
+        {
+          "type": "elevate",
+          "row": 35,
+          "column": 0,
+          "level": 3,
+          "cost": 148000
+        },
+        {
+          "type": "elevate",
+          "row": 4,
+          "column": 21,
+          "level": 5,
+          "cost": 400000
+        },
+        {
+          "type": "elevate",
+          "row": 5,
+          "column": 29,
+          "level": 9,
+          "cost": 480000
+        }
+      ],
+      "eligible": 20603,
+      "sampled": 2000
+    }
+  ],
+  "total": 24000,
+  "train": {
+    "rows": 16000,
+    "bothZero": 7710,
+    "benefit": {
+      "negative": 0,
+      "zero": 7816,
+      "positive": 8184,
+      "min": 0,
+      "max": 15170000,
+      "mean": 181685.2
+    },
+    "damageInteraction": {
+      "negative": 12,
+      "zero": 15964,
+      "positive": 24,
+      "min": -89100,
+      "max": 450000,
+      "mean": 537.784375
+    },
+    "populationInteraction": {
+      "negative": 12,
+      "zero": 15961,
+      "positive": 27,
+      "min": -5,
+      "max": 60,
+      "mean": 0.069125
+    }
+  },
+  "validation": {
+    "rows": 4000,
+    "bothZero": 1681,
+    "benefit": {
+      "negative": 0,
+      "zero": 1675,
+      "positive": 2325,
+      "min": 0,
+      "max": 1418000,
+      "mean": 197849.6625
+    },
+    "damageInteraction": {
+      "negative": 4,
+      "zero": 3979,
+      "positive": 17,
+      "min": -89100,
+      "max": 450000,
+      "mean": 1213.1
+    },
+    "populationInteraction": {
+      "negative": 4,
+      "zero": 3979,
+      "positive": 17,
+      "min": -5,
+      "max": 60,
+      "mean": 0.095
+    }
+  },
+  "test": {
+    "rows": 4000,
+    "bothZero": 1671,
+    "benefit": {
+      "negative": 0,
+      "zero": 1649,
+      "positive": 2351,
+      "min": 0,
+      "max": 1460000,
+      "mean": 168615.4125
+    },
+    "damageInteraction": {
+      "negative": 0,
+      "zero": 3932,
+      "positive": 68,
+      "min": 0,
+      "max": 450000,
+      "mean": 3139.575
+    },
+    "populationInteraction": {
+      "negative": 0,
+      "zero": 3932,
+      "positive": 68,
+      "min": 0,
+      "max": 100,
+      "mean": 0.37
+    }
+  },
+  "seconds": 19.2574109
+}

@@ -1,0 +1,437 @@
+{
+  "parity": {
+    "desMoinesUnmitigated": {
+      "totalLoss": 49647250,
+      "affectedPeople": 3460,
+      "affectedBuildings": 110,
+      "totalBuildings": 471,
+      "floodedRes": 65,
+      "totalRes": 225,
+      "floodedCom": 22,
+      "totalCom": 99,
+      "floodedInd": 2,
+      "totalInd": 3,
+      "floodedCritical": 45,
+      "totalCritical": 246,
+      "floodedTilesCount": 967
+    },
+    "desMoinesExpB": {
+      "spent": 3125800,
+      "remainingBudget": 46874200,
+      "totalLoss": 38319550,
+      "avoidedLoss": 11327700,
+      "bcrPercent": 362,
+      "affectedPeople": 3180,
+      "affectedBuildings": 104,
+      "floodedCritical": 39,
+      "placements": [
+        {
+          "type": "elevate",
+          "row": 38,
+          "column": 9,
+          "level": 10,
+          "ok": true,
+          "cost": 540000
+        },
+        {
+          "type": "elevate",
+          "row": 41,
+          "column": 8,
+          "level": 10,
+          "ok": true,
+          "cost": 540000
+        },
+        {
+          "type": "elevate",
+          "row": 1,
+          "column": 26,
+          "level": 10,
+          "ok": true,
+          "cost": 540000
+        },
+        {
+          "type": "elevate",
+          "row": 2,
+          "column": 26,
+          "level": 10,
+          "ok": true,
+          "cost": 540000
+        },
+        {
+          "type": "elevate",
+          "row": 8,
+          "column": 22,
+          "level": 10,
+          "ok": true,
+          "cost": 270000
+        },
+        {
+          "type": "elevate",
+          "row": 10,
+          "column": 22,
+          "level": 10,
+          "ok": true,
+          "cost": 270000
+        },
+        {
+          "type": "floodwall",
+          "row": 14,
+          "column": 22,
+          "level": 4,
+          "ok": true,
+          "cost": 53200
+        },
+        {
+          "type": "insurance",
+          "row": 14,
+          "column": 22,
+          "level": 1,
+          "ok": true,
+          "cost": 8000
+        },
+        {
+          "type": "floodwall",
+          "row": 4,
+          "column": 21,
+          "level": 4,
+          "ok": true,
+          "cost": 76000
+        },
+        {
+          "type": "insurance",
+          "row": 4,
+          "column": 21,
+          "level": 1,
+          "ok": true,
+          "cost": 10000
+        },
+        {
+          "type": "floodwall",
+          "row": 10,
+          "column": 21,
+          "level": 4,
+          "ok": true,
+          "cost": 53200
+        },
+        {
+          "type": "insurance",
+          "row": 10,
+          "column": 21,
+          "level": 1,
+          "ok": true,
+          "cost": 8000
+        },
+        {
+          "type": "floodwall",
+          "row": 14,
+          "column": 21,
+          "level": 4,
+          "ok": true,
+          "cost": 53200
+        },
+        {
+          "type": "insurance",
+          "row": 14,
+          "column": 21,
+          "level": 1,
+          "ok": true,
+          "cost": 8000
+        },
+        {
+          "type": "floodwall",
+          "row": 20,
+          "column": 22,
+          "level": 4,
+          "ok": true,
+          "cost": 53200
+        },
+        {
+          "type": "insurance",
+          "row": 20,
+          "column": 22,
+          "level": 1,
+          "ok": true,
+          "cost": 8000
+        },
+        {
+          "type": "floodwall",
+          "row": 4,
+          "column": 20,
+          "level": 4,
+          "ok": true,
+          "cost": 95000
+        }
+      ]
+    },
+    "cedarRapidsUnmitigated": {
+      "totalLoss": 39551400,
+      "affectedPeople": 2275,
+      "affectedBuildings": 65,
+      "floodedCritical": 49,
+      "totalCritical": 211
+    },
+    "iowaCityUnmitigated": {
+      "totalLoss": 91856550,
+      "affectedPeople": 6585,
+      "affectedBuildings": 156
+    },
+    "snapshotIsolationVerified": true
+  },
+  "counterfactuals": [
+    {
+      "label": "Elevate Hospital/Com (1,26) +10ft",
+      "type": "elevate",
+      "row": 1,
+      "column": 26,
+      "level": 10,
+      "applied": true,
+      "cost": 540000,
+      "avoidedDamage": 960000,
+      "popSaved": 30,
+      "bldSaved": 1,
+      "bcrPercent": 177.78,
+      "postTotalLoss": 48687250,
+      "postAffectedPeople": 3430,
+      "postAffectedBuildings": 109
+    },
+    {
+      "label": "Elevate Ind (38,9) +10ft",
+      "type": "elevate",
+      "row": 38,
+      "column": 9,
+      "level": 10,
+      "applied": true,
+      "cost": 540000,
+      "avoidedDamage": 2080800,
+      "popSaved": 50,
+      "bldSaved": 1,
+      "bcrPercent": 385.33,
+      "postTotalLoss": 47566450,
+      "postAffectedPeople": 3410,
+      "postAffectedBuildings": 109
+    },
+    {
+      "label": "FloodWall 4ft on flooded Com (14,22)",
+      "type": "floodwall",
+      "row": 14,
+      "column": 22,
+      "level": 4,
+      "applied": true,
+      "cost": 53200,
+      "avoidedDamage": 192000,
+      "popSaved": 0,
+      "bldSaved": 0,
+      "bcrPercent": 360.9,
+      "postTotalLoss": 49455250,
+      "postAffectedPeople": 3460,
+      "postAffectedBuildings": 110
+    },
+    {
+      "label": "FloodWall 4ft on flooded road/park bottleneck (14,21)",
+      "type": "floodwall",
+      "row": 14,
+      "column": 21,
+      "level": 4,
+      "applied": true,
+      "cost": 53200,
+      "avoidedDamage": 248000,
+      "popSaved": 0,
+      "bldSaved": 0,
+      "bcrPercent": 466.17,
+      "postTotalLoss": 49399250,
+      "postAffectedPeople": 3460,
+      "postAffectedBuildings": 110
+    },
+    {
+      "label": "Sandbags 3ft on flooded Com2 (5,21)",
+      "type": "sandbag",
+      "row": 5,
+      "column": 21,
+      "level": 3,
+      "applied": true,
+      "cost": 39600,
+      "avoidedDamage": 120000,
+      "popSaved": 0,
+      "bldSaved": 0,
+      "bcrPercent": 303.03,
+      "postTotalLoss": 49527250,
+      "postAffectedPeople": 3460,
+      "postAffectedBuildings": 110
+    },
+    {
+      "label": "Elevate 4ft on flooded Com2 (5,21)",
+      "type": "elevate",
+      "row": 5,
+      "column": 21,
+      "level": 4,
+      "applied": true,
+      "cost": 390000,
+      "avoidedDamage": 170000,
+      "popSaved": 0,
+      "bldSaved": 0,
+      "bcrPercent": 43.59,
+      "postTotalLoss": 49477250,
+      "postAffectedPeople": 3460,
+      "postAffectedBuildings": 110
+    },
+    {
+      "label": "FloodWall 4ft on safe/high ground (0,0)",
+      "type": "floodwall",
+      "row": 0,
+      "column": 0,
+      "level": 4,
+      "applied": true,
+      "cost": 95000,
+      "avoidedDamage": 0,
+      "popSaved": 0,
+      "bldSaved": 0,
+      "bcrPercent": 0,
+      "postTotalLoss": 49647250,
+      "postAffectedPeople": 3460,
+      "postAffectedBuildings": 110
+    }
+  ],
+  "pairInteractions": [
+    {
+      "label": "Same-tile overlap: Elevate 10ft + FloodWall 4ft on (1,26)",
+      "a1": {
+        "type": "elevate",
+        "row": 1,
+        "column": 26,
+        "level": 10
+      },
+      "a2": {
+        "type": "floodwall",
+        "row": 1,
+        "column": 26,
+        "level": 4
+      },
+      "cost1": 540000,
+      "cost2": 76000,
+      "costBoth": 616000,
+      "gain1": 960000,
+      "gain2": 180000,
+      "sumIndividual": 1140000,
+      "gainBoth": 960000,
+      "interactionDelta": -180000,
+      "popSaved1": 30,
+      "popSaved2": 0,
+      "popSavedBoth": 30,
+      "interactionType": "OVERLAPPING / REDUNDANT (sub-additive)"
+    },
+    {
+      "label": "Independent distant buildings: Elevate (38,9)+10ft & Elevate (1,26)+10ft",
+      "a1": {
+        "type": "elevate",
+        "row": 38,
+        "column": 9,
+        "level": 10
+      },
+      "a2": {
+        "type": "elevate",
+        "row": 1,
+        "column": 26,
+        "level": 10
+      },
+      "cost1": 540000,
+      "cost2": 540000,
+      "costBoth": 1080000,
+      "gain1": 2080800,
+      "gain2": 960000,
+      "sumIndividual": 3040800,
+      "gainBoth": 3040800,
+      "interactionDelta": 0,
+      "popSaved1": 50,
+      "popSaved2": 30,
+      "popSavedBoth": 80,
+      "interactionType": "INDEPENDENT (additive)"
+    },
+    {
+      "label": "Adjacent upstream/downstream interaction: Wall (4,20)+4ft & Wall (4,21)+4ft",
+      "a1": {
+        "type": "floodwall",
+        "row": 4,
+        "column": 20,
+        "level": 4
+      },
+      "a2": {
+        "type": "floodwall",
+        "row": 4,
+        "column": 21,
+        "level": 4
+      },
+      "cost1": 95000,
+      "cost2": 76000,
+      "costBoth": 171000,
+      "gain1": 0,
+      "gain2": 170000,
+      "sumIndividual": 170000,
+      "gainBoth": 170000,
+      "interactionDelta": 0,
+      "popSaved1": 0,
+      "popSaved2": 0,
+      "popSavedBoth": 0,
+      "interactionType": "INDEPENDENT (additive)"
+    },
+    {
+      "label": "Adjacent levee closure near (38,9): Wall (38,10)+4ft & Wall (37,9)+4ft",
+      "a1": {
+        "type": "floodwall",
+        "row": 38,
+        "column": 10,
+        "level": 4
+      },
+      "a2": {
+        "type": "floodwall",
+        "row": 37,
+        "column": 9,
+        "level": 4
+      },
+      "cost1": 95000,
+      "cost2": 95000,
+      "costBoth": 190000,
+      "gain1": 0,
+      "gain2": 0,
+      "sumIndividual": 0,
+      "gainBoth": 0,
+      "interactionDelta": 0,
+      "popSaved1": 0,
+      "popSaved2": 0,
+      "popSavedBoth": 0,
+      "interactionType": "INDEPENDENT (additive)"
+    },
+    {
+      "label": "Neighbor walls around Com (7,18)",
+      "a1": {
+        "type": "floodwall",
+        "row": 8,
+        "column": 18,
+        "level": 4
+      },
+      "a2": {
+        "type": "floodwall",
+        "row": 7,
+        "column": 19,
+        "level": 4
+      },
+      "cost1": 95000,
+      "cost2": 95000,
+      "costBoth": 190000,
+      "gain1": 0,
+      "gain2": 0,
+      "sumIndividual": 0,
+      "gainBoth": 448000,
+      "interactionDelta": 448000,
+      "popSaved1": 0,
+      "popSaved2": 0,
+      "popSavedBoth": 60,
+      "interactionType": "SYNERGISTIC (super-additive)"
+    }
+  ],
+  "actionCountsDesMoines": {
+    "total": 16136,
+    "floodwall": 10000,
+    "sandbag": 1416,
+    "elevate": 4720
+  }
+}

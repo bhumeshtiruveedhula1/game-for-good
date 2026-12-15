@@ -35,6 +35,7 @@ test("public game files and liveness only", async t => {
     }
     for (const path of ["/.env", "/.env.example", "/.git/config", "/server.js", "/setup.sql", "/README.md",
         "/js/config.js", "/js/config.example.js", "/sources/maps/map_generator.py", "/package.json",
+        "/ai/data/pairs.jsonl", "/ai/artifacts/strategist.bin", "/backend/strategist/optimizer.mjs",
         "/package-lock.json", "/node_modules/express/package.json", "/test/server.test.js",
         "/sources/maps/custom/meta.json", "/scratch/", "/js/%2e%2e%2fserver.js", "/%73erver.js"]) {
         assert.equal((await call(path)).status, 404, path);

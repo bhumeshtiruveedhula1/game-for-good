@@ -5,7 +5,7 @@
   "main": "server.js",
   "engines": { "node": ">=24" },
   "scripts": {
-    "test": "node --test test/server.test.js",
+    "test": "node --test test/server.test.js test/simulation.test.mjs test/strategist.test.mjs",
     "start": "node server.js"
   },
   "repository": {
@@ -26,5 +26,8 @@
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.0"
+  },
+  "optionalDependencies": {
+    "openvino-node": "2026.5.1"
   }
 }

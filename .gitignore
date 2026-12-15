@@ -13,3 +13,8 @@ PAPER_PROPOSAL.md
 floodgame_scientific_paper_proposal.md
 *paper_proposal*.md
 paper_figures/
+
+# Regenerable simulation data and local Python runtime
+ai/data/
+ai/.venv/
+__pycache__/

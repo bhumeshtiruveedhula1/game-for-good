@@ -1,0 +1,4 @@
+torch==2.15.0
+numpy==2.4.6
+onnx==1.23.2
+openvino==2026.5.1

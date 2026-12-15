@@ -1,0 +1,6 @@
+{
+  "rows": 4000,
+  "maxAbsNormalized": 5.960464477539063e-08,
+  "meanAbsNormalized": 4.383269747165741e-09,
+  "openvino": "2026.5.1-23908-ab249a03430-releases/2026/5.1"
+}

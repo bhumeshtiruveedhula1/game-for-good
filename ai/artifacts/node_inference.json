@@ -1,0 +1,20 @@
+{
+  "runtime": "OpenVINO",
+  "device": "CPU",
+  "cpu": "Intel(R) Core(TM) i7-14650HX",
+  "availableDevices": [
+    "CPU",
+    "GPU.0",
+    "GPU.1"
+  ],
+  "executionDevices": [
+    "CPU"
+  ],
+  "loadMs": 26.926800000000185,
+  "compileMs": 120.69769999999994,
+  "rows": 64,
+  "maxAbsNormalized": 5.960464477539063e-8,
+  "meanAbsNormalized": 4.598405212163925e-9,
+  "warmSingleMs": 0.0378098,
+  "warmBatch64Ms": 0.05979600000000005
+}
