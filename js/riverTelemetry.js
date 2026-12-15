@@ -146,7 +146,7 @@ class RiverTelemetryManager {
 
         try {
             const url = `https://waterservices.usgs.gov/nwis/iv/?format=json&sites=${station.siteId}&parameterCd=00060,00065`;
-            const response = await fetch(url);
+            const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
             if (!response.ok) throw new Error(`USGS API responded ${response.status}`);
             const data = await response.json();
 
@@ -169,12 +169,13 @@ class RiverTelemetryManager {
                 }
             }
 
+            if (!Number.isFinite(stageVal) && !Number.isFinite(flowVal)) throw new Error("Missing gauge readings");
             this.cachedLiveValues[cityKey] = { stage: stageVal, flow: flowVal, time: dateTimeStr };
             this.renderLiveTelemetry(station, stageVal, flowVal);
 
         } catch (err) {
             console.warn(`[RiverTelemetry] Live fetch fallback for ${cityKey}:`, err);
-            this.renderSimulatedLive(station);
+            this.renderUnavailable();
         }
     }
 
@@ -276,11 +277,11 @@ class RiverTelemetryManager {
         }
     }
 
-    renderSimulatedLive(station) {
-        // Fallback realistic normal values
-        const estStage = (station.floodStage * 0.42).toFixed(1);
-        const estFlow = 2100;
-        this.renderLiveTelemetry(station, parseFloat(estStage), estFlow);
+    renderUnavailable() {
+        const hud = document.getElementById("river-telemetry-hud");
+        if (!hud) return;
+        hud.classList.remove("is-hidden");
+        hud.textContent = "Live river data unavailable. Simulation still works.";
     }
 
     renderCustomOrFallback(name) {

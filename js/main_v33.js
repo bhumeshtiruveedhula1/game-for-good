@@ -22,6 +22,8 @@ const buildingModelFallback = {
 
 async function main(opts, list_of_files, game_graphics_opt) {
 
+    // A building can move onto a wall tile after purchase. Refund only what was paid.
+    const barrierPayments = new WeakMap();
     var camera, scene, renderer, stats, gui, spotLight;
     var container = document.getElementById("webgl-output");
     var cameraControls;
@@ -1869,7 +1871,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
     };
 
     function isBuildingStructure(row, column) {
-        if (row === undefined || column === undefined) return false;
+        if (!surfaceTiles?.[row]?.[column]) return false;
         var tile = surfaceTiles[row][column];
         if (!tile || tile === 0) return false;
         if (Array.isArray(tile)) return false; // Guards against tree arrays []
@@ -2688,9 +2690,8 @@ async function main(opts, list_of_files, game_graphics_opt) {
         // Add Building
         allMitigationsSelects[0].onchange = function () {
             var val = allMitigationsSelects[0].value;
-            var optMeta = mitigationMetaData["add_structure"]["opts_values"][val];
-            var cost = optMeta ? optMeta["cost"] : 10000;
-            allMitigationsCostTexts[0].textContent = "$" + nFormatter(cost, 1);
+            const cost = mitigationMetaData.add_structure.opts_values[val]?.cost;
+            allMitigationsCostTexts[0].textContent = cost ? "$" + nFormatter(cost, 1) : "Unavailable";
         };
 
         // Change Tile
@@ -2698,44 +2699,18 @@ async function main(opts, list_of_files, game_graphics_opt) {
             allMitigationsCostTexts[1].textContent = "$" + nFormatter(getChangeTileCost(this.value), 1);
         };
 
-        // Flood Wall
-        allMitigationsSelects[2].onchange = function () {
-            var newH = parseInt(allMitigationsSelects[2].value) || 1;
-            if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                allMitigationsCostTexts[2].textContent = "$" + nFormatter(mitigationMetaDataNew["Floodwall"]["cost"][newH]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"], 1);
-            }
-            else {
-                allMitigationsCostTexts[2].textContent = "$" + nFormatter(mitigationMetaDataNew["Floodwall"]["cost"][newH]["Cost"] * 500, 1);
-            };
-            // If flood wall is already active on this tile, live-update height and 3D mesh
-            if (selectedTile && selectedTile.isSelected && groundTiles[selectedTile.row][selectedTile.column].floodWall > 0) {
-                groundTiles[selectedTile.row][selectedTile.column].floodWall = newH;
-                syncDefenseVisual(selectedTile.row, selectedTile.column);
-                onMitigationChanged();
-            }
-        };
-
-        //Sand Bag
-        allMitigationsSelects[3].onchange = function () {
-            var newH = parseInt(allMitigationsSelects[3].value) || 1;
-            if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                allMitigationsCostTexts[3].textContent = "$" + nFormatter(mitigationMetaDataNew["Sandbag"]["cost"][newH]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"], 1);
-                // If sandbag is already active on this structure, live-update height and 3D mesh
-                if (selectedTile && selectedTile.isSelected && surfaceTiles[selectedTile.row][selectedTile.column].sandBag > 0) {
-                    surfaceTiles[selectedTile.row][selectedTile.column].sandBag = newH;
-                    syncDefenseVisual(selectedTile.row, selectedTile.column);
-                    onMitigationChanged();
+        // The price of an applied defense stays fixed until it is undone.
+        for (const index of [2, 3]) {
+            allMitigationsSelects[index].onchange = function () {
+                const { row, column } = selectedTile;
+                const applied = index === 2 ? groundTiles[row]?.[column]?.floodWall : surfaceTiles[row]?.[column]?.sandBag;
+                if (selectedTile.isSelected && applied) {
+                    this.value = String(applied);
+                    purchaseNotice("Undo the existing defense before changing height.");
                 }
-            } else {
-                allMitigationsCostTexts[3].textContent = "$0";
-            }
-        };
-        // Insurance
-
-        // Relocate Structure
-
-        // Remove Structure
-
+                showBarrierCost(index, row, column);
+            };
+        }
         // Elevate Structure
         elevateStructureSlider[0].oninput = function () {
             var hVal = Math.max(1, Math.min(10, parseInt(this.value) || 1));
@@ -2745,7 +2720,8 @@ async function main(opts, list_of_files, game_graphics_opt) {
                 var cost = getElevateStructureCost(bType, hVal);
                 allMitigationsCostTexts[7].textContent = "$" + nFormatter(cost, 1);
                 // Live preview 3D visual if active without mutating budget during dragging
-                if (allCheckbox[7].checked) {
+                const applied = surfaceTiles[selectedTile.row][selectedTile.column].elevateStructure;
+                if (allCheckbox[7].checked && applied && cost - getElevateStructureCost(bType, applied) <= totalAvailableMoney) {
                     syncDefenseVisual(selectedTile.row, selectedTile.column, hVal);
                 }
             } else {
@@ -2772,7 +2748,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
                 if (appliedH !== newH) {
                     var oldCost = getElevateStructureCost(bType, appliedH);
                     var costDiff = newCost - oldCost;
-                    if (costDiff > 0 && totalAvailableMoney < costDiff) {
+                    if (!Number.isFinite(costDiff) || (costDiff > 0 && !canAfford(costDiff))) {
                         alert("Insufficient funds to elevate structure to " + newH + "ft!");
                         this.value = appliedH;
                         updateElevateUI(appliedH);
@@ -2790,29 +2766,6 @@ async function main(opts, list_of_files, game_graphics_opt) {
                 }
             }
         };
-        // Wet Floodproofing
-        allMitigationsSelects[4].onchange = function () {
-            if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                allMitigationsCostTexts[8].textContent = "$" + nFormatter(mitigationMetaDataNew["Wetfloodproofing"]["cost"][parseInt(allMitigationsSelects[4].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"], 1);
-            } else {
-                allMitigationsCostTexts[8].textContent = "$0";
-            }
-        };
-
-        // Dry Floodproofing
-        allMitigationsSelects[5].onchange = function () {
-            if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                allMitigationsCostTexts[9].textContent = "$" + nFormatter(mitigationMetaDataNew["Dryfloodproofing"]["cost"][parseInt(allMitigationsSelects[5].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"], 1);
-            } else {
-                allMitigationsCostTexts[9].textContent = "$0";
-            }
-        };
-        allMitigationsSelects[6].onchange = function () {
-            allMitigationsCostTexts[10].textContent = "$" + nFormatter(mitigationMetaData[
-                "add_structure"]["opts_values"][(allMitigationsSelects[6].value)]["cost"], 1);
-        };
-
-
     }
 
 
@@ -2842,25 +2795,13 @@ async function main(opts, list_of_files, game_graphics_opt) {
         */
 
         // Add Structure
-        allMitigationsCostTexts[0].textContent = "$" + nFormatter(mitigationMetaData[
-            "add_structure"]["opts_values"][(allMitigationsSelects[0].value)]["cost"], 1);
+        allMitigationsSelects[0].onchange();
 
         // Change Tile
         allMitigationsCostTexts[1].textContent = "$" + nFormatter(getChangeTileCost(allMitigationsSelects[1].value), 1);
 
-        // FloodWall
-        if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-            allMitigationsCostTexts[2].textContent = "$" + nFormatter(mitigationMetaDataNew["Floodwall"]["cost"][parseInt(allMitigationsSelects[2].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"], 1);
-        }
-        else {
-            allMitigationsCostTexts[2].textContent = "$" + nFormatter(mitigationMetaDataNew["Floodwall"]["cost"][parseInt(allMitigationsSelects[2].value)]["Cost"] * 500, 1);
-        }
-        // SandBag
-        if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-            allMitigationsCostTexts[3].textContent = "$" + nFormatter(mitigationMetaDataNew["Sandbag"]["cost"][parseInt(allMitigationsSelects[3].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"], 1);
-        } else {
-            allMitigationsCostTexts[3].textContent = "$0";
-        }
+        showBarrierCost(2, selectedTile.row, selectedTile.column);
+        showBarrierCost(3, selectedTile.row, selectedTile.column);
 
         // Elevate Structure
         var curElevSliderVal = parseInt(elevateStructureSlider[0].value) || 1;
@@ -2880,18 +2821,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
             allMitigationsCostTexts[4].textContent = "$0";
         }
 
-        // Wet Floodproofing
-        if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-            allMitigationsCostTexts[8].textContent = "$" + nFormatter(mitigationMetaDataNew["Wetfloodproofing"]["cost"][parseInt(allMitigationsSelects[4].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"], 1);
-        } else {
-            allMitigationsCostTexts[8].textContent = "$0";
-        }
-        // Dry Floodproofing
-        if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-            allMitigationsCostTexts[9].textContent = "$" + nFormatter(mitigationMetaDataNew["Dryfloodproofing"]["cost"][parseInt(allMitigationsSelects[5].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"], 1);
-        } else {
-            allMitigationsCostTexts[9].textContent = "$0";
-        }
+        for (const index of [8, 9, 10]) allMitigationsCostTexts[index].textContent = "Unavailable";
     };
 
 
@@ -2924,7 +2854,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
         // -- Shelter Capacity --
         gameProgressPanel[4].textContent = 0;
 
-        // -- Secured Critical Buildings --
+        // Flooded critical buildings / total critical buildings
         var [t1, t2] = findCriticalBuildingInformations();
         gameProgressPanel[5].textContent = t2 + "/" + t1;
 
@@ -2937,10 +2867,10 @@ async function main(opts, list_of_files, game_graphics_opt) {
         var goalPanel = document.querySelectorAll("#goals .has-text-right");
 
 
-        // -- Secure Critical Buildings --
+        // Flooded critical buildings / total critical buildings
         var [t1, t2] = findCriticalBuildingInformations();
         goalPanel[0].textContent = t2 + "/" + t1;
-        if (t1 == t2) { goalPanel[0].style.color = "green"; }
+        if (t2 === 0) { goalPanel[0].style.color = "green"; }
         else { goalPanel[0].style.color = "red"; }
 
 
@@ -2996,7 +2926,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
         indexOfResults++
 
         // Sheltered Population
-        gameReportAllResults[indexOfResults].textContent = 0
+        gameReportAllResults[indexOfResults].textContent = "Unavailable";
         indexOfResults++
 
         // Impacted Residential Buildings
@@ -3073,10 +3003,10 @@ async function main(opts, list_of_files, game_graphics_opt) {
 
 
         // -- Goals --
-        // Secure Critical Buildings
+        // Flooded critical buildings / total critical buildings
         var [t1, t2] = findCriticalBuildingInformations();
         gameReportAllResults[indexOfResults].textContent = t2 + "/" + t1;
-        if (t1 == t2) { gameReportAllResults[indexOfResults].style.color = "green"; }
+        if (t2 === 0) { gameReportAllResults[indexOfResults].style.color = "green"; }
         else { gameReportAllResults[indexOfResults].style.color = "red"; }
         indexOfResults++
 
@@ -3114,8 +3044,8 @@ async function main(opts, list_of_files, game_graphics_opt) {
         indexOfResults++
 
         // Shelter 100 People
-        gameReportAllResults[indexOfResults].textContent = 0 + "/" + 100;
-        gameReportAllResults[indexOfResults].style.color = "red";
+        gameReportAllResults[indexOfResults].textContent = "Unavailable";
+        gameReportAllResults[indexOfResults].style.color = "inherit";
         indexOfResults++
 
 
@@ -3647,72 +3577,30 @@ async function main(opts, list_of_files, game_graphics_opt) {
 
                 if (activeTool && activeTool !== "info" && activeTool !== "settings" && !skipPaintMode) {
                     // Apply the tool directly to the clicked tile!
-                    selectedTile.row = row;
-                    selectedTile.column = column;
-
-                    if (activeTool === "build") {
-                        var selectVal = document.getElementById("buildingOptionsSelect").value;
-                        var cost = mitigationMetaData["add_structure"]["opts_values"][selectVal]["cost"];
-                        if (totalAvailableMoney < cost) { alert("Not enough budget!"); return; }
-                        createBuilding(selectVal, row, column);
-                        expenses += cost;
-                        totalAvailableMoney -= cost;
-                        // Update population baseline so new building counts toward safe %
+                    if (activeTool === "build" || activeTool === "roads" || activeTool === "parks") {
+                        const type = activeTool === "build" ? allMitigationsSelects[0].value : activeTool === "roads" ? "road" : "t1";
+                        if (!buyStructure(type, row, column)) return;
                         [initialPeople, initialEffectedPeople] = findNumberofEffectedPeople();
-                    } else if (activeTool === "roads") {
-                        var cost = mitigationMetaData["add_structure"]["opts_values"]["road"]["cost"];
-                        if (totalAvailableMoney < cost) { alert("Not enough budget!"); return; }
-                        createBuilding("road", row, column);
-                        expenses += cost;
-                        totalAvailableMoney -= cost;
                     } else if (activeTool === "zone") {
                         var selectVal = document.querySelector("#change_tile_mit select").value;
-                        var cost = getChangeTileCost(selectVal);
-                        if (totalAvailableMoney < cost) { alert("Not enough budget to change tile!"); return; }
-                        changeTileType(selectVal, row, column);
-                        expenses += cost;
-                        totalAvailableMoney -= cost;
+                        if (!buyTile(selectVal, row, column)) return;
                         updateGameProgressPanel();
                         updateGoalsPanel();
                         onMitigationChanged();
                         selectTile(row, column);
                         updateTileOptions(row, column);
                         updateTileInformationPanel();
-                    } else if (activeTool === "parks") {
-                        var cost = mitigationMetaData["add_structure"]["opts_values"]["t1"]["cost"];
-                        if (totalAvailableMoney < cost) { alert("Not enough budget!"); return; }
-                        createBuilding("t1", row, column);
-                        expenses += cost;
-                        totalAvailableMoney -= cost;
+
                     } else if (activeTool === "prevention") {
                         var fwCheckbox = document.querySelector("#flood_wall_mit input[type='checkbox']");
                         var sbCheckbox = document.querySelector("#sand_bag_mit input[type='checkbox']");
                         var isFwChecked = fwCheckbox && fwCheckbox.checked;
                         var isSbChecked = sbCheckbox && sbCheckbox.checked;
 
-                        if (isSbChecked && isBuildingStructure(row, column)) {
-                            // Paint Sandbags on clicked building
-                            var sbVal = parseInt(document.querySelector("#sand_bag_mit select").value) || 1;
-                            var type = surfaceTiles[row][column]["type"];
-                            var perim = (buildingMetaDict && buildingMetaDict[type]) ? buildingMetaDict[type]["Perimeter"] : 100;
-                            var cost = (mitigationMetaDataNew && mitigationMetaDataNew["Sandbag"] && mitigationMetaDataNew["Sandbag"]["cost"][sbVal]) ? mitigationMetaDataNew["Sandbag"]["cost"][sbVal]["Cost"] * perim : 3300;
-                            if (totalAvailableMoney < cost) { alert("Not enough budget for sandbags!"); return; }
-                            surfaceTiles[row][column].sandBag = sbVal;
-                            expenses += cost;
-                            totalAvailableMoney -= cost;
-                            updateTileOptions(row, column);
-                            onMitigationChanged();
-                        } else if (isFwChecked) {
-                            // Paint Flood Wall
-                            var selectVal = parseInt(document.querySelector("#flood_wall_mit select").value) || 1;
-                            var isBld = isBuildingStructure(row, column);
-                            var cost = isBld
-                                ? mitigationMetaDataNew["Floodwall"]["cost"][selectVal]["Cost"] * (buildingMetaDict[surfaceTiles[row][column]["type"]] ? buildingMetaDict[surfaceTiles[row][column]["type"]]["Perimeter"] : 100)
-                                : mitigationMetaDataNew["Floodwall"]["cost"][selectVal]["Cost"] * 500;
-                            if (totalAvailableMoney < cost) { alert("Not enough budget for flood wall!"); return; }
-                            groundTiles[row][column].floodWall = selectVal;
-                            expenses += cost;
-                            totalAvailableMoney -= cost;
+                        if (isSbChecked || isFwChecked) {
+                            if (!setBarrier(isSbChecked ? 3 : 2, row, column, true)) return;
+                            selectedTile.row = row;
+                            selectedTile.column = column;
                             updateTileOptions(row, column);
                             onMitigationChanged();
                         } else {
@@ -4268,15 +4156,13 @@ async function main(opts, list_of_files, game_graphics_opt) {
         var unitCost = (mitigationMetaDataNew && mitigationMetaDataNew["Relocate"]) ? (mitigationMetaDataNew["Relocate"]["cost"] || 81) : 81;
         var cost = unitCost * area;
 
-        if (totalAvailableMoney < cost) {
-            alert("Not enough budget to relocate this structure! Cost: $" + nFormatter(cost, 1));
+        if (!canAfford(cost)) {
             uncheckMitigationStatus(mitigation_opts[5]);
             clearSelectedTile();
             return;
         }
 
-        expenses += cost;
-        totalAvailableMoney -= cost;
+
         uncheckMitigationStatus(mitigation_opts[5]);
 
         var obj = surfaceTiles[sRow][sCol];
@@ -4315,6 +4201,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
         syncDefenseVisual(sRow, sCol);
         syncDefenseVisual(row, column);
 
+        charge(cost);
         clearSelectedTile();
         fillSelectedTile(row, column);
 
@@ -4886,44 +4773,20 @@ async function main(opts, list_of_files, game_graphics_opt) {
 
 
     // it can be generalize to remove any instance
-    function deleteBuilding() {
-
-        if (selectedBuilding.row < 0 || selectedBuilding.column < 0 || !selectedBuilding.meshName || selectedBuilding.meshName === "None") return;
-        if (!meshDict[selectedBuilding.meshName] && !isNonInstancing(selectedBuilding.meshName)) return;
-
-        transform.scale.set(0, 0, 0);
-        transform.position.set(-10, -10, -10);
-        transform.updateMatrix();
-
-
-        if (["t1", "road", "road_h"].includes(selectedBuilding.meshName)) {
-
-            for (let id of dictSurfacePositiontoInstancedId[selectedBuilding.meshName][
-                [selectedBuilding.row, selectedBuilding.column]
-            ]) {
-
-                meshDict[selectedBuilding.meshName].setMatrixAt(id, transform.matrix);
-                meshDictIndex[selectedBuilding.meshName][1].push(id);
-                delete dictInstancedIdtoSurfacePosition[selectedBuilding.meshName][id];
-            };
-            delete dictSurfacePositiontoInstancedId[selectedBuilding.meshName][selectedBuilding.row, selectedBuilding.column];
-
-        }
-        else if (isNonInstancing(selectedBuilding.meshName)) {
-            deleteObjectFromScene(`${selectedBuilding.row}_${selectedBuilding.column}`);
-            createPark(selectedBuilding.row, selectedBuilding.column);
-        }
-        else {
-
-            meshDict[selectedBuilding.meshName].setMatrixAt(selectedBuilding.instanceId, transform.matrix);
-            meshDictIndex[selectedBuilding.meshName][1].push(selectedBuilding.instanceId);
-            createPark(selectedBuilding.row, selectedBuilding.column);
-            meshDict[selectedBuilding.meshName].instanceMatrix.needsUpdate = true;
-
-        };
-        surfaceTiles[selectedBuilding.row][selectedBuilding.column] = 0;
-        syncDefenseVisual(selectedBuilding.row, selectedBuilding.column);
-    };
+    function demolishSelectedBuilding() {
+        const { row, column, isSelected } = selectedTile;
+        const cost = mitigationMetaData.remove_structure.cost;
+        if (!isSelected || !isBuildingStructure(row, column)) return rejectPurchase("Select a building to demolish.");
+        if (!canAfford(cost)) return false;
+        // Built-in structures, including Com2, are loaded by addObjects using the tile ID.
+        const model = scene.getObjectByProperty("externalID", row + "_" + column);
+        if (!model || model.parent !== scene) return rejectPurchase("Building unavailable. Wait for it to load.");
+        removeObject3D(model);
+        surfaceTiles[row][column] = 0;
+        changeTileType("parks", row, column);
+        charge(cost);
+        return true;
+    }
 
 
 
@@ -5743,6 +5606,96 @@ async function main(opts, list_of_files, game_graphics_opt) {
     };
 
 
+    var noticeTimer;
+    function purchaseNotice(message) {
+        const notice = document.getElementById("purchase-status");
+        notice.textContent = message;
+        notice.hidden = false;
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => { notice.hidden = true; }, 3400);
+    }
+
+    function rejectPurchase(message) {
+        purchaseNotice(message);
+        return false;
+    }
+
+    function canAfford(cost) {
+        if (!Number.isFinite(cost) || cost <= 0) return rejectPurchase("Unavailable price. No purchase made.");
+        if (!Number.isFinite(totalAvailableMoney) || cost > totalAvailableMoney) {
+            return rejectPurchase("Insufficient budget. You need $" + cost.toLocaleString("en-US") + ".");
+        }
+        return true;
+    }
+
+    function charge(cost) {
+        expenses += cost;
+        totalAvailableMoney -= cost;
+        purchaseNotice("Purchased for $" + cost.toLocaleString("en-US") + ".");
+    }
+
+    function buyStructure(type, row, column) {
+        const cost = mitigationMetaData.add_structure.opts_values[type]?.cost;
+        if (!isNonInstancing(type) || !cost) return rejectPurchase("Structure unavailable. Use Change Tile for roads or grass.");
+        if (!canAfford(cost)) return false;
+        const tile = groundTiles[row]?.[column];
+        if (!tile || tile.type === "water" || surfaceTiles[row][column]) {
+            return rejectPurchase("Choose an empty land tile.");
+        }
+        createBuilding(type, row, column);
+        charge(cost);
+        return true;
+    }
+
+    function buyTile(value, row, column) {
+        if (!["w1", "c1", "g1", "road1"].includes(value) || !groundTiles[row]?.[column]) {
+            return rejectPurchase("Select a tile and a valid land type.");
+        }
+        const cost = getChangeTileCost(value);
+        if (!canAfford(cost)) return false;
+        changeTileType(value, row, column);
+        charge(cost);
+        return true;
+    }
+
+    function barrierCost(index, row, column, height) {
+        const building = isBuildingStructure(row, column);
+        if (index === 3 && !building) return NaN;
+        const rate = mitigationMetaDataNew[index === 2 ? "Floodwall" : "Sandbag"].cost[height]?.Cost;
+        return rate * (building ? building.Perimeter : 500);
+    }
+
+    function showBarrierCost(index, row, column) {
+        const cost = barrierCost(index, row, column, allMitigationsSelects[index].value);
+        allMitigationsCostTexts[index].textContent = Number.isFinite(cost) ? "$" + nFormatter(cost, 1) : "Unavailable";
+    }
+
+    function setBarrier(index, row, column, placing) {
+        if (index === 3 && !isBuildingStructure(row, column)) {
+            return rejectPurchase("Sandbags require a building. Select a building tile.");
+        }
+        const target = index === 2 ? groundTiles[row]?.[column] : surfaceTiles[row]?.[column];
+        const field = index === 2 ? "floodWall" : "sandBag";
+        if (!target || Boolean(target[field]) === placing) return rejectPurchase("No change to this defense.");
+        if (placing) {
+            const height = Number(allMitigationsSelects[index].value);
+            const cost = barrierCost(index, row, column, height);
+            if (!canAfford(cost)) return false;
+            target[field] = height;
+            barrierPayments.set(target, cost);
+            charge(cost);
+        } else {
+            const refund = barrierPayments.get(target);
+            if (!refund) return rejectPurchase("No purchase to refund.");
+            target[field] = 0;
+            barrierPayments.delete(target);
+            expenses -= refund;
+            totalAvailableMoney += refund;
+            purchaseNotice("Refunded $" + refund.toLocaleString("en-US") + ".");
+        }
+        return true;
+    }
+
     function mitigationsActions() {
 
         /*
@@ -5753,20 +5706,16 @@ async function main(opts, list_of_files, game_graphics_opt) {
             allCheckbox(array of checboxes obtanied through CSSSelector)
             is used.
         */
-
-        // Add Structure
+        // Add Structure. With no selection the Build tool arms paint mode.
         allCheckbox[0].onclick = function () {
-            // Create Building
-            createBuilding(
-                allMitigationsSelects[0].value,
-                selectedTile.row,
-                selectedTile.column);
-            // Clear Selected Tile
+            if (!this.checked) return;
+            if (!selectedTile.isSelected && document.querySelector('[data-tool="build"].active-tool')) return;
+            if (!selectedTile.isSelected || !buyStructure(allMitigationsSelects[0].value, selectedTile.row, selectedTile.column)) {
+                if (!selectedTile.isSelected) purchaseNotice("Select an empty tile first.");
+                this.checked = false;
+                return;
+            }
             clearSelectedTile();
-            // Add Cost
-            expenses += mitigationMetaData["add_structure"]["opts_values"][allMitigationsSelects[0].value]["cost"];
-            // Calculate Remaining Budget
-            totalAvailableMoney -= mitigationMetaData["add_structure"]["opts_values"][allMitigationsSelects[0].value]["cost"];
             // Update Quick Facts Panel
             updateGameProgressPanel();
             updateGoalsPanel();
@@ -5778,24 +5727,17 @@ async function main(opts, list_of_files, game_graphics_opt) {
 
         // Change Tile
         allCheckbox[1].onclick = function () {
-            if (!selectedTile || !selectedTile.isSelected) return;
+            if (!selectedTile?.isSelected) {
+                this.checked = false;
+                return rejectPurchase("Select a tile first.");
+            }
             var r = selectedTile.row;
             var c = selectedTile.column;
             var selectedVal = allMitigationsSelects[1].value;
-            var cost = getChangeTileCost(selectedVal);
-
-            if (totalAvailableMoney < cost) {
-                alert("Not enough budget to change tile!");
+            if (!buyTile(selectedVal, r, c)) {
                 this.checked = false;
                 return;
             }
-
-            // Execute tile change
-            changeTileType(selectedVal, r, c);
-
-            // Deduct cost and add expenses
-            expenses += cost;
-            totalAvailableMoney -= cost;
 
             // Update Quick Facts Panel & Goals Panel
             updateGameProgressPanel();
@@ -5811,84 +5753,32 @@ async function main(opts, list_of_files, game_graphics_opt) {
             onMitigationChanged();
         };
 
-        // Flood Wall
-        allCheckbox[2].onclick = function () {
-            if (this.checked) {
-                var val = parseInt(allMitigationsSelects[2].value) || 1;
-                var isBld = isBuildingStructure(selectedTile.row, selectedTile.column);
-                var perim = (isBld && surfaceTiles[selectedTile.row][selectedTile.column] && buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]) ? buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"] : 500;
-                var fwCost = isBld
-                    ? mitigationMetaDataNew["Floodwall"]["cost"][val]["Cost"] * perim
-                    : mitigationMetaDataNew["Floodwall"]["cost"][val]["Cost"] * 500;
-
-                if (totalAvailableMoney < fwCost) {
-                    alert("Not enough budget for flood wall!");
-                    this.checked = false;
-                    return;
-                }
-                groundTiles[selectedTile.row][selectedTile.column].floodWall = val;
-                expenses += fwCost;
-                totalAvailableMoney -= fwCost;
-                updateTileOptions(selectedTile.row, selectedTile.column);
-                updateTileInformationPanel();
-            } else {
-                var oldVal = groundTiles[selectedTile.row][selectedTile.column].floodWall || parseInt(allMitigationsSelects[2].value) || 1;
-                var isBld = isBuildingStructure(selectedTile.row, selectedTile.column);
-                var perim = (isBld && surfaceTiles[selectedTile.row][selectedTile.column] && buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]) ? buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"] : 500;
-                var fwCost = isBld
-                    ? mitigationMetaDataNew["Floodwall"]["cost"][oldVal]["Cost"] * perim
-                    : mitigationMetaDataNew["Floodwall"]["cost"][oldVal]["Cost"] * 500;
-                groundTiles[selectedTile.row][selectedTile.column].floodWall = 0;
-                expenses -= fwCost;
-                totalAvailableMoney += fwCost;
-                updateTileOptions(selectedTile.row, selectedTile.column);
-                updateTileInformationPanel();
-            };
-            onMitigationChanged();
-        };
-
-
-        // Sand Bag
-        allCheckbox[3].onclick = function () {
-            if (this.checked) {
-                if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                    var val = parseInt(allMitigationsSelects[3].value) || 1;
-                    var type = surfaceTiles[selectedTile.row][selectedTile.column]["type"];
-                    var perim = (buildingMetaDict && buildingMetaDict[type]) ? buildingMetaDict[type]["Perimeter"] : 100;
-                    var cost = (mitigationMetaDataNew && mitigationMetaDataNew["Sandbag"] && mitigationMetaDataNew["Sandbag"]["cost"][val]) ? mitigationMetaDataNew["Sandbag"]["cost"][val]["Cost"] * perim : 3300;
-
-                    if (totalAvailableMoney < cost) {
-                        alert("Not enough budget for sandbags!");
+        for (const index of [2, 3]) {
+            allCheckbox[index].onclick = function () {
+                const { row, column, isSelected } = selectedTile;
+                if (!isSelected) {
+                    if (!document.querySelector('[data-tool="prevention"].active-tool')) {
                         this.checked = false;
-                        return;
+                        purchaseNotice("Select a tile first.");
                     }
-                    surfaceTiles[selectedTile.row][selectedTile.column].sandBag = val;
-                    expenses += cost;
-                    totalAvailableMoney -= cost;
-                    updateTileOptions(selectedTile.row, selectedTile.column);
-                    updateTileInformationPanel();
-                } else {
-                    alert("Sandbags can only be placed around building perimeters! Please select a building tile.");
-                    this.checked = false;
                     return;
                 }
-            } else {
-                if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                    var oldVal = surfaceTiles[selectedTile.row][selectedTile.column].sandBag || parseInt(allMitigationsSelects[3].value) || 1;
-                    var type = surfaceTiles[selectedTile.row][selectedTile.column]["type"];
-                    var perim = (buildingMetaDict && buildingMetaDict[type]) ? buildingMetaDict[type]["Perimeter"] : 100;
-                    var cost = (mitigationMetaDataNew && mitigationMetaDataNew["Sandbag"] && mitigationMetaDataNew["Sandbag"]["cost"][oldVal]) ? mitigationMetaDataNew["Sandbag"]["cost"][oldVal]["Cost"] * perim : 3300;
-                    surfaceTiles[selectedTile.row][selectedTile.column].sandBag = 0;
-                    expenses -= cost;
-                    totalAvailableMoney += cost;
-                    updateTileOptions(selectedTile.row, selectedTile.column);
-                    updateTileInformationPanel();
+                if (!setBarrier(index, row, column, this.checked)) {
+                    this.checked = !this.checked;
+                    return;
                 }
+                updateTileOptions(row, column);
+                updateTileInformationPanel();
+                onMitigationChanged();
             };
-            onMitigationChanged();
-        };        // Insurance
+        }
+
+        // Insurance
         allCheckbox[4].onclick = function () {
-            if (!selectedTile || !selectedTile.isSelected) return;
+            if (!selectedTile?.isSelected) {
+                this.checked = false;
+                return rejectPurchase("Select a tile first.");
+            }
             var r = selectedTile.row;
             var c = selectedTile.column;
             var isBld = isBuildingStructure(r, c);
@@ -5899,21 +5789,18 @@ async function main(opts, list_of_files, game_graphics_opt) {
             }
             var bType = surfaceTiles[r][c]["type"];
             var cost = getFloodInsuranceCost(bType);
+            if (Boolean(surfaceTiles[r][c].floodInsurance) === this.checked) return;
 
             // Insurance is applied
             if (this.checked) {
-                if (totalAvailableMoney < cost) {
-                    alert("Not enough budget for Flood Insurance!");
+                if (!canAfford(cost)) {
                     this.checked = false;
                     return;
                 }
                 // Update tile information
                 surfaceTiles[r][c].floodInsurance = true;
                 groundTiles[r][c].floodInsurance = true;
-                // Add Cost
-                expenses += cost;
-                // Calculate Remaining Budget
-                totalAvailableMoney -= cost;
+                charge(cost);
             }
             // Insurance is removed
             else {
@@ -5953,14 +5840,9 @@ async function main(opts, list_of_files, game_graphics_opt) {
         };
         // Remove Structure
         allCheckbox[6].onclick = function () {
-            // Delete structure
-            deleteBuilding();
-            // Clear selected tile
+            this.checked = false;
+            if (!demolishSelectedBuilding()) return;
             clearSelectedTile();
-            // Add Cost
-            expenses += mitigationMetaData["remove_structure"]["cost"];
-            // Calculate Remaining Budget
-            totalAvailableMoney -= mitigationMetaData["remove_structure"]["cost"];
 
             // Update Main Game Panel
             uncheckAllMitigationStatus();
@@ -5970,27 +5852,26 @@ async function main(opts, list_of_files, game_graphics_opt) {
         };
         // Elevate Structure
         allCheckbox[7].onclick = function () {
-            if (!selectedTile || !isBuildingStructure(selectedTile.row, selectedTile.column)) {
+            if (!selectedTile?.isSelected || !isBuildingStructure(selectedTile.row, selectedTile.column)) {
                 this.checked = false;
-                return;
+                return rejectPurchase("Select a building to elevate.");
             }
             var r = selectedTile.row;
             var c = selectedTile.column;
             var sTile = surfaceTiles[r][c];
             var bType = sTile["type"];
 
+            if (Boolean(sTile.elevateStructure) === this.checked) return;
             if (this.checked) {
                 var sliderH = Math.max(1, Math.min(10, parseInt(elevateStructureSlider[0].value) || 1));
                 var cost = getElevateStructureCost(bType, sliderH);
 
-                if (totalAvailableMoney < cost) {
-                    alert("Insufficient funds to elevate structure!");
+                if (!canAfford(cost)) {
                     this.checked = false;
                     return;
                 }
 
-                expenses += cost;
-                totalAvailableMoney -= cost;
+                charge(cost);
                 sTile.elevateStructure = sliderH;
 
                 syncDefenseVisual(r, c);
@@ -6011,102 +5892,11 @@ async function main(opts, list_of_files, game_graphics_opt) {
             }
             onMitigationChanged();
         };
-        // Wet Floodproofing
-
-        allCheckbox[8].onclick = function () {
-            // Wet Floodproofing is applied
-            if (this.checked) {
-                // Update tile information
-                if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                    surfaceTiles[selectedTile.row][selectedTile.column].Wetfloodproofing = parseInt(allMitigationsSelects[4].value);
-                    // Add Cost
-                    expenses += mitigationMetaDataNew["Wetfloodproofing"]["cost"][parseInt(allMitigationsSelects[4].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"];
-                    // Calculate Remaining Budget
-                    totalAvailableMoney -= mitigationMetaDataNew["Wetfloodproofing"]["cost"][parseInt(allMitigationsSelects[4].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"];
-
-                    // Update Main Game Panel
-                    updateTileOptions(selectedTile.row, selectedTile.column);
-                    updateTileInformationPanel();
-                    // Disables Dropdown Menu
-                    // disableMitigationValue(mitigation_opts[3]);
-                }
-
-            }
-            //  Wet Floodproofing is removed
-            else {
-                // Update tile information
-                if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                    surfaceTiles[selectedTile.row][selectedTile.column].Wetfloodproofing = 0;
-                    // Add Cost
-                    expenses -= mitigationMetaDataNew["Wetfloodproofing"]["cost"][parseInt(allMitigationsSelects[4].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"];
-                    // Calculate Remaining Budget
-                    totalAvailableMoney += mitigationMetaDataNew["Wetfloodproofing"]["cost"][parseInt(allMitigationsSelects[4].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"];
-
-                    // Update Main Game Panel
-                    updateTileOptions(selectedTile.row, selectedTile.column);
-                    updateTileInformationPanel();
-                }
-            }
-            onMitigationChanged();
-
-        };
-        // Dry Floodproofing
-        allCheckbox[9].onclick = function () {
-            // Dry Floodproofing is applied
-            if (this.checked) {
-                // Update tile information
-                if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                    surfaceTiles[selectedTile.row][selectedTile.column].Dryfloodproofing = parseInt(allMitigationsSelects[5].value);
-                    // Add Cost
-                    expenses += mitigationMetaDataNew["Dryfloodproofing"]["cost"][parseInt(allMitigationsSelects[5].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"];
-                    // Calculate Remaining Budget
-                    totalAvailableMoney -= mitigationMetaDataNew["Dryfloodproofing"]["cost"][parseInt(allMitigationsSelects[5].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"];
-
-                    // Update Main Game Panel
-                    updateTileOptions(selectedTile.row, selectedTile.column);
-                    updateTileInformationPanel();
-                    // Disables Dropdown Menu
-                    // disableMitigationValue(mitigation_opts[3]);
-                }
-
-            }
-            //  Dry Floodproofing is removed
-            else {
-                // Update tile information
-                if (isBuildingStructure(selectedTile.row, selectedTile.column)) {
-                    surfaceTiles[selectedTile.row][selectedTile.column].Dryfloodproofing = 0;
-                    // Add Cost
-                    expenses -= mitigationMetaDataNew["Dryfloodproofing"]["cost"][parseInt(allMitigationsSelects[5].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"];
-                    // Calculate Remaining Budget
-                    totalAvailableMoney += mitigationMetaDataNew["Dryfloodproofing"]["cost"][parseInt(allMitigationsSelects[5].value)]["Cost"] * buildingMetaDict[surfaceTiles[selectedTile.row][selectedTile.column]["type"]]["Perimeter"];
-
-                    // Update Main Game Panel
-                    updateTileOptions(selectedTile.row, selectedTile.column);
-                    updateTileInformationPanel();
-                }
-            }
-            onMitigationChanged();
-
-        };
-        allCheckbox[10].onclick = function () {
-            //console.log(allMitigationsSelects)
-            createBuilding(
-                allMitigationsSelects[6].value,
-                selectedTile.row,
-                selectedTile.column);
-            // Clear Selected Tile
-            clearSelectedTile();
-            // Add Cost
-            expenses += mitigationMetaData["add_structure"]["opts_values"][allMitigationsSelects[6].value]["cost"];
-            // Calculate Remaining Budget
-            totalAvailableMoney -= mitigationMetaData["add_structure"]["opts_values"][allMitigationsSelects[6].value]["cost"];
-            // Update Quick Facts Panel
-            updateGameProgressPanel();
-            updateGoalsPanel();
-            // Update Main Game Panel
-            uncheckAllMitigationStatus();
-            showEmptyTileGUI(false);
-            showBuildingTileGUI(false);
+        // Capacity and damage effects are absent from the upstream simulation.
+        // Keep these positions in the indexed HUD without installing purchase handlers.
+        for (const index of [8, 9, 10]) {
+            allCheckbox[index].disabled = true;
+            allMitigationsCostTexts[index].textContent = "Unavailable";
         }
 
     }
@@ -6365,11 +6155,6 @@ var dictOfDefaultMaps = {
 };
 window.dictOfDefaultMaps = dictOfDefaultMaps;
 
-// ── API Base URL (local vs production) ───────────────────────────────────────
-var API_BASE = window.location.hostname === "localhost"
-    ? "http://localhost:3005"
-    : "https://hydroinformatics.tulane.edu/api/floodgame";
-
 // ── Custom City Map Generator ────────────────────────────────────────────────
 function generateCustomMap() {
     const input = document.getElementById("custom-city-input");
@@ -6384,7 +6169,9 @@ function generateCustomMap() {
     const btn = document.querySelector(".custom-city-controls button, #custom_city_section button, #custom_city_card button");
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating...'; }
 
-    fetch(API_BASE + "/generate-map", {
+    fetch("/generate-map", {
+        mode: "same-origin",
+        redirect: "error",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ location })
@@ -6488,6 +6275,14 @@ function showMapsUI() {
     }
 };
 
+function showLoadFailure(error) {
+    console.error("City load failed", error);
+    const overlay = document.getElementById("sim-loading-overlay");
+    overlay.classList.remove("is-hidden");
+    overlay.querySelector("h2").textContent = "City unavailable";
+    overlay.querySelector("p").textContent = "Check the game server and WebGL, then reload the page.";
+}
+
 function startGame(name) {
     var loadingOverlay = document.getElementById("sim-loading-overlay");
     if (loadingOverlay) {
@@ -6553,11 +6348,11 @@ function startGame(name) {
     bottomBtns.forEach(btn => btn.classList.remove("active-tool"));
 
     if (name[0] == 0) {
-        main(0, dictOfDefaultMaps[name[1]], name[2]);
+        main(0, dictOfDefaultMaps[name[1]], name[2]).catch(showLoadFailure);
         clearMapsUI();
     }
     else {
-        main(1, name[1], name[2]);
+        main(1, name[1], name[2]).catch(showLoadFailure);
         clearMapsUI();
     }
 }

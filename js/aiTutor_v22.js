@@ -1,11 +1,6 @@
 // AI Tutor v25 — Instant Location & Strategy Engine (Universal 0ms / 0MB RAM)
 (function () {
     // ── Chat Log API ────────────────────────────────────────────────────────
-    var API_BASE = window.location.hostname === "localhost"
-        ? "http://localhost:3005"
-        : "https://hydroinformatics.tulane.edu/api/floodgame";
-    var LOG_API_URL = API_BASE + "/log";
-
     // One random session ID per page load — anonymous, no student info
     var SESSION_ID = (typeof crypto !== "undefined" && crypto.randomUUID)
         ? crypto.randomUUID()
@@ -17,7 +12,10 @@
 
     function logChat(role, message) {
         // Fire-and-forget — never blocks the game if the server is down
-        fetch(LOG_API_URL, {
+        fetch("/log", {
+            mode: "same-origin",
+            redirect: "error",
+            signal: AbortSignal.timeout(10000),
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -26,7 +24,14 @@
                 role: role,
                 message: message
             })
-        }).catch(function () { /* server unavailable — silently ignore */ });
+        }).then(function (response) {
+            if (response.status !== 201) showLoggingNotice();
+        }).catch(showLoggingNotice);
+    }
+
+    function showLoggingNotice() {
+        const status = document.getElementById("chat-status");
+        if (status) status.textContent = "Chat logging unavailable. The guide still works locally.";
     }
     // ── DOM refs (bubble elements) ─────────────────────────────────────────
     function getInput() { return document.getElementById("ai-chat-input"); }
@@ -101,7 +106,7 @@
         if (input) {
             input.disabled = !enabled;
             input.style.opacity = enabled ? "1" : "0.6";
-            input.placeholder = "Ask AI Flood Tutor...";
+            input.placeholder = "Ask the strategy guide...";
         }
         document.querySelectorAll(".ai-quick-chip").forEach(btn => {
             btn.disabled = !enabled;
@@ -154,7 +159,7 @@
             } else if (lower.includes("bernard") || cityName.toLowerCase().includes("st. bernard")) {
                 return "You are managing St. Bernard Parish, Louisiana — coastal parish near New Orleans highly vulnerable to Category 3+ Gulf hurricane storm surges and canal breaches.";
             } else {
-                return "You are currently playing on the " + cityName + "map (Remaining Budget: $" + budgetMillions + "M). View your location briefing card in the AI Guide for specific flood risks!";
+                return "You are currently playing on the " + cityName + " map (Remaining Budget: $" + budgetMillions + "M). View your location briefing card in the strategy guide for specific flood risks!";
             }
         }
 
@@ -186,21 +191,21 @@
         } else if (lower.includes("greenville")) {
             return "Greenville Flood Profile (Great 1927 Flood): Site of the 1927 Mounds Landing levee breach that flooded 27,000 sq miles. Focus defenses on river port terminals (Ind) and agricultural storage silos!";
         } else if (lower.includes("st bernard") || lower.includes("st. bernard") || lower.includes("louisiana")) {
-            return "️ St. Bernard Parish Flood Profile (Hurricane Katrina 2005): 98% flooded by 2005 storm surge. Construct maximum-height Flood Walls along storm canals to protect regional Evacuation Shelters (Shel)!";
+            return "️ St. Bernard Parish Flood Profile (Hurricane Katrina 2005): 98% flooded by 2005 storm surge. Construct maximum-height Flood Walls along storm canals to protect nearby buildings!";
         }
 
         // Strategy & Action Queries (Budget checked FIRST to avoid keyword collision)
         if (lower.includes("budget") || lower.includes("money") || lower.includes("cost") || lower.includes("save budget") || lower.includes("finance")) {
             if (remBudget < 15000000) {
-                return "Low Budget Alert ($" + budgetMillions + "M remaining)! Avoid expensive continuous flood walls. Use low-cost Sandbags ($150k/tile) or Flood Insurance ($300k) to safeguard high-density blocks within budget.";
+                return "Low Budget Alert ($" + budgetMillions + "M remaining)! Avoid expensive continuous flood walls. Use low-cost Sandbags or Flood Insurance to safeguard high-density blocks within budget.";
             } else {
-                return "Budget Strategy ($" + budgetMillions + "M remaining): Allocate funds by building high-elevation Flood Walls ($1.2M) along primary riverfront channels first. Reserve 20% of budget for targeted Sandbags during sudden crest spikes!";
+                return "Budget Strategy ($" + budgetMillions + "M remaining): Allocate funds by building high-elevation Flood Walls along primary riverfront channels first. Reserve 20% of budget for targeted Sandbags during sudden crest spikes!";
             }
         } else if (lower.includes("critical") || lower.includes("priority") || lower.includes("structures") || lower.includes("important") || lower.includes("focus on") || lower.includes("what to save") || lower.includes("protect") || lower.includes("saving") || lower.includes("save")) {
             if (cityName.toLowerCase().includes("des moines")) {
                 return "Critical Buildings in Des Moines: Submerged Water Works plant (Wat), Downtown Commercial district (Com), and Police/Fire Stations. Protecting Water Works preserves safe drinking water for the city!";
             } else if (cityName.toLowerCase().includes("st. bernard")) {
-                return "Critical Buildings in St. Bernard Parish: Regional Evacuation Shelters (Shel), Medical Centers (Hos), and Drainage Pumping Stations along storm surge canals.";
+                return "Critical Buildings in St. Bernard Parish: Medical Centers (Hos), and Drainage Pumping Stations along storm surge canals.";
             } else if (cityName.toLowerCase().includes("cedar rapids")) {
                 return "Critical Buildings in Cedar Rapids: Food Processing Facilities (Ind), Water Treatment Plants (Wat), and downtown Government / Commercial blocks.";
             } else {
@@ -209,15 +214,15 @@
         } else if (lower.includes("build first") || lower.includes("what to build") || lower.includes("start") || lower.includes("recommendation")) {
             return "Action Plan for " + cityName + ": 1) Toggle RISK on your HUD to locate red/yellow danger tiles. 2) Place Flood Walls along low riverbanks. 3) Add Sandbags in front of Hospitals and Water Utilities!";
         } else if (lower.includes("wall") || lower.includes("sandbag") || lower.includes("barrier") || lower.includes("hesco")) {
-            return "️ Flood Walls provide 100% elevation protection against high crests, while Sandbags are low-cost emergency barriers ($150k). Use Flood Walls along main river channels and Sandbags for quick perimeter defense!";
+            return "️ Walls raise a tile’s barrier by 1–4 ft. Sandbags add 1–3 ft around buildings. The highest defense applies. Check the tile price before buying.";
         } else if (lower.includes("wet") || lower.includes("dry") || lower.includes("proofing")) {
-            return "Dry Floodproofing creates a waterproof seal around structure walls (1-4 ft). Wet Floodproofing allows water into lower utility areas to equalize pressure and reduce structural collapse risk.";
+            return "Wet and dry floodproofing are unavailable because their damage effects are not simulated.";
         } else if (lower.includes("risk") || lower.includes("grid") || lower.includes("yellow") || lower.includes("red")) {
             return "️ Toggle the RISK button on your HUD to highlight vulnerable tiles. Red tiles indicate high flood hazard, yellow indicates moderate risk, and white is safe ground!";
         } else if (lower.includes("population") || lower.includes("people") || lower.includes("happy")) {
             return "SAFE POPULATION shows the percentage of residents protected from floodwaters. Keep it at 100% by protecting high-density residential blocks (Res1, Res2, Res3)!";
         } else {
-            return "I am monitoring " + cityName + "(Current Budget: $" + budgetMillions + "M). Check your Risk Overlay (red/yellow grid) and place Flood Walls in front of low-elevation riverbank tiles!";
+            return cityName + " (Current Budget: $" + budgetMillions + "M). Check your Risk Overlay (red/yellow grid) and place Flood Walls in front of low-elevation riverbank tiles!";
         }
     }
 

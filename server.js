@@ -1,123 +1,204 @@
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 const express = require("express");
-const cors = require("cors");
 const jwt = require("jsonwebtoken");
-const { exec } = require("child_process");
-const path = require("path");
-const fs = require("fs");
+const { Pool } = require("pg");
+const { execFile } = require("node:child_process");
+const path = require("node:path");
+const fs = require("node:fs");
+const { timingSafeEqual } = require("node:crypto");
 
 const app = express();
-app.use(express.json());
-app.use(cors());
+app.disable("x-powered-by");
+const port = Number(process.env.PORT || 3005);
+const adminKey = Buffer.from((process.env.ADMIN_KEY || "").trim());
+const connectionString = process.env.DATABASE_URL?.trim();
+const restUrl = process.env.POSTGREST_URL?.trim();
+const jwtSecret = process.env.POSTGREST_JWT_SECRET?.trim();
+const pool = connectionString ? new Pool({
+    connectionString, max: 5, connectionTimeoutMillis: 5000, query_timeout: 8000
+}) : null;
+const mode = pool ? "PostgreSQL" : restUrl ? "PostgREST" : "disabled";
+const json = express.json({ limit: "16kb", inflate: false });
 
-const PORT = process.env.PORT || 3005;
-const PGRST = process.env.POSTGREST_URL || "http://127.0.0.1:3006";
-const ADMIN_KEY = process.env.ADMIN_KEY;
-const JWT_SECRET = process.env.POSTGREST_JWT_SECRET;
-
-const GAME_DIR = path.join(__dirname);
-app.use(express.static(GAME_DIR));
-
-function serviceToken() {
-    return JWT_SECRET ? jwt.sign({ role: "floodgame_service" }, JWT_SECRET, { expiresIn: "1h" }) : "";
+function databaseWarning(err) {
+    const reason = {
+        "28P01": "authentication failed", "42P01": "run setup.sql",
+        "42501": "insufficient privileges", "3D000": "unknown database",
+        ECONNREFUSED: "connection refused", ENOTFOUND: "host not found",
+        ETIMEDOUT: "connection timed out"
+    }[err.code] || "check connection, TLS, credentials and schema";
+    console.warn("Chat logging unavailable (" + mode + ") - " + reason);
 }
+pool?.on("error", databaseWarning);
 
-// postgrest call
-async function db(path, method = "GET", body) {
-    const r = await fetch(`${PGRST}${path}`, {
-        method,
-        headers: {
-            "Content-Type": "application/json",
-            Prefer: "return=representation",
-            Authorization: `Bearer ${serviceToken()}`,
-        },
-        body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!r.ok) throw new Error(await r.text());
-    return r.json();
-}
-
-//wraps a route so errors return a clean 500 instead of hanging
-const route = (fn) => (req, res) =>
-    fn(req, res).catch((e) => {
-        console.error(e.message);
-        res.status(500).json({ error: "Database error" });
-    });
-
-// api key for reading/editing/deleting
-const admin = (req, res, next) =>
-    req.header("x-api-key") === ADMIN_KEY
-        ? next()
-        : res.status(401).json({ error: "Unauthorized" });
-
-app.get("/health", (req, res) => {
-    res.json({ status: "ok" });
-});
-
-// CREATE
-app.post("/log", route(async (req, res) => {
-    const { session_id, location, role, message } = req.body;
-    if (!session_id || !role || !message)
-        return res.status(400).json({ error: "session_id, role and message are required" });
-    const rows = await db("/ai_chat_logs", "POST", { session_id, location, role, message });
-    res.status(201).json(rows[0]);
-}));
-
-// READ all
-app.get("/get-logs", admin, route(async (req, res) => {
-    let path = "/ai_chat_logs?order=timestamp.asc";
-    if (req.query.session_id) path += `&session_id=eq.${req.query.session_id}`;
-    res.json(await db(path));
-}));
-
-// READ one
-app.get("/logs/:id", admin, route(async (req, res) => {
-    const rows = await db(`/ai_chat_logs?id=eq.${Number(req.params.id)}`);
-    res.json(rows[0] || null);
-}));
-
-// UPDATE — admin
-app.patch("/logs/:id", admin, route(async (req, res) => {
-    const rows = await db(`/ai_chat_logs?id=eq.${Number(req.params.id)}`, "PATCH", req.body);
-    res.json(rows[0] || null);
-}));
-
-// DELETE — admin
-app.delete("/logs/:id", admin, route(async (req, res) => {
-    await db(`/ai_chat_logs?id=eq.${Number(req.params.id)}`, "DELETE");
-    res.json({ deleted: true });
-}));
-
-// POST /generate-map — body: { location: "City, State" }
-app.post("/generate-map", (req, res) => {
-    const { location } = req.body;
-    if (!location || typeof location !== "string") {
-        return res.status(400).json({ error: "location is required" });
+async function rest(method, query, body) {
+    const headers = { "Content-Type": "application/json", Prefer: "return=representation" };
+    if (jwtSecret) {
+        headers.Authorization = "Bearer " + jwt.sign({ role: "floodgame_service" }, jwtSecret, { expiresIn: "1h" });
     }
-    const sanitized = location.replace(/[^a-zA-Z0-9\s,.\-]/g, "").trim();
-    if (!sanitized) return res.status(400).json({ error: "Invalid location" });
+    const response = await fetch(restUrl.replace(/\/$/, "") + "/ai_chat_logs?" + new URLSearchParams(query), {
+        method, headers, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error("PostgREST unavailable");
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error("Invalid PostgREST response");
+    return rows;
+}
 
-    const script = path.join(GAME_DIR, "sources/maps/map_generator.py");
-    const cmd = `python3 "${script}" --location "${sanitized}" --name custom`;
-
-    console.log(`Generating map for: ${sanitized}`);
-    exec(cmd, { cwd: GAME_DIR, timeout: 300000 }, (err, stdout, stderr) => {
-        if (err) {
-            console.error("Map generation failed:", stderr);
-            return res.status(500).json({ error: "Map generation failed", detail: stderr });
+async function logs(method, { id, session, body = {} } = {}) {
+    if (!pool) {
+        const query = id ? { id: "eq." + id } : {};
+        if (method === "GET" && !id) {
+            query.order = "timestamp.asc,id.asc";
+            if (session) query.session_id = "eq." + session;
         }
-        // Read and return the generated files
-        const mapDir = path.join(GAME_DIR, "sources/maps/custom");
-        try {
-            const ground = JSON.parse(fs.readFileSync(path.join(mapDir, "GroundTiles.json")));
-            const surface = JSON.parse(fs.readFileSync(path.join(mapDir, "SurfaceTiles.json")));
-            const surface2 = JSON.parse(fs.readFileSync(path.join(mapDir, "SurfaceTiles_v2.json")));
-            const meta = JSON.parse(fs.readFileSync(path.join(mapDir, "meta.json")));
-            res.json({ success: true, meta, ground, surface, surface2 });
-        } catch (e) {
-            res.status(500).json({ error: "Could not read generated map files" });
+        return rest(method, query, method === "PATCH" || method === "POST" ? body : undefined);
+    }
+    const { session_id, location, role, message } = body;
+    switch (method) {
+        case "POST":
+            return (await pool.query(
+                "INSERT INTO public.ai_chat_logs (session_id, location, role, message) VALUES ($1,$2,$3,$4) RETURNING *",
+                [session_id, location, role, message])).rows;
+        case "GET":
+            if (id) return (await pool.query("SELECT * FROM public.ai_chat_logs WHERE id=$1", [id])).rows;
+            return (await pool.query(
+                "SELECT * FROM public.ai_chat_logs WHERE ($1::text IS NULL OR session_id=$1) ORDER BY timestamp,id",
+                [session])).rows;
+        case "PATCH":
+            return (await pool.query(
+                "UPDATE public.ai_chat_logs SET location=COALESCE($1,location), role=COALESCE($2,role), message=COALESCE($3,message) WHERE id=$4 RETURNING *",
+                [location, role, message, id])).rows;
+        case "DELETE":
+            return (await pool.query("DELETE FROM public.ai_chat_logs WHERE id=$1 RETURNING id", [id])).rows;
+    }
+}
+
+function admin(req, res, next) {
+    res.set("Cache-Control", "no-store");
+    const key = Buffer.from(req.get("x-api-key") || "");
+    if (!adminKey.length || key.length !== adminKey.length || !timingSafeEqual(key, adminKey)) {
+        return res.status(401).json({ error: "Unauthorized" });
+    }
+    next();
+}
+
+const sessionValid = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+const textValid = (value, max) => typeof value === "string" && value.trim().length > 0 &&
+    value.length <= max && !value.includes("\0") && value.isWellFormed();
+
+function validBody(body, patch) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+    const fields = Object.keys(body);
+    if (!fields.length || (!patch && !(sessionValid(body.session_id) && body.role && body.message))) return false;
+    return fields.every(field => {
+        switch (field) {
+            case "session_id": return !patch && sessionValid(body.session_id);
+            case "location": return textValid(body.location, 160);
+            case "role": return ["user", "assistant"].includes(body.role);
+            case "message": return textValid(body.message, 3000);
+            default: return false;
         }
     });
+}
+
+async function handleLogs(req, res) {
+    const id = req.params.id;
+    const session = req.query.session_id;
+    const invalid = () => res.status(400).json({ error: "Invalid chat request" });
+    if (id !== undefined && (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647)) return invalid();
+    if (Object.keys(req.query).some(k => k !== "session_id" || id || req.method !== "GET") ||
+        (session !== undefined && !sessionValid(session))) return invalid();
+    if (["POST", "PATCH"].includes(req.method) && !validBody(req.body, req.method === "PATCH")) return invalid();
+    if (!pool && !restUrl) {
+        return req.method === "POST" ? res.status(200).json({ logged: false }) :
+            res.status(503).json({ error: "Logging disabled" });
+    }
+    try {
+        const rows = await logs(req.method === "HEAD" ? "GET" : req.method, { id, session, body: req.body });
+        if (req.method === "POST") return res.status(201).json(rows[0]);
+        if (!id) return res.json(rows);
+        if (!rows.length) return res.status(404).json({ error: "Log not found" });
+        res.json(req.method === "DELETE" ? { deleted: true } : rows[0]);
+    } catch (err) {
+        databaseWarning(err);
+        res.status(503).json({ error: "Logging unavailable" });
+    }
+}
+
+app.get("/health", (req, res) => res.json({ status: "ok" }));
+app.post("/log", json, handleLogs);
+app.get("/get-logs", admin, handleLogs);
+app.get("/logs/:id", admin, handleLogs);
+app.patch("/logs/:id", admin, json, handleLogs);
+app.delete("/logs/:id", admin, handleLogs);
+
+// The generator writes shared files. Only allow explicit local development use.
+const localMaps = process.env.NODE_ENV === "development" && process.env.ENABLE_CUSTOM_MAPS === "true";
+let generating = false;
+app.post("/generate-map", (req, res, next) => {
+    if (!localMaps) return res.status(403).json({ error: "Custom maps unavailable in the hosted demo" });
+    admin(req, res, next);
+}, json, (req, res) => {
+    const location = req.body?.location;
+    if (!textValid(location, 120) || !/^[a-zA-Z0-9][a-zA-Z0-9 ,.-]*$/.test(location) ||
+        Object.keys(req.body).length !== 1) return res.status(400).json({ error: "Invalid location" });
+    if (generating) return res.status(409).json({ error: "Generator busy" });
+    generating = true;
+    const script = path.join(__dirname, "sources/maps/map_generator.py");
+    execFile(process.platform === "win32" ? "python" : "python3", [script, "--location", location, "--name", "custom"],
+        { cwd: __dirname, windowsHide: true, timeout: 300000 }, err => {
+            generating = false;
+            const read = name => JSON.parse(fs.readFileSync(path.join(__dirname, "sources/maps/custom", name)));
+            try {
+                if (err) throw err;
+                res.json({ success: true, meta: read("meta.json"), ground: read("GroundTiles.json"),
+                    surface: read("SurfaceTiles.json"), surface2: read("SurfaceTiles_v2.json") });
+            } catch {
+                res.status(500).json({ error: "Map generation failed" });
+            }
+        });
 });
 
-app.listen(PORT, () => console.log(`Gateway on ${PORT} -> ${PGRST}`));
+const publicPaths = [
+    /^libs\/jquery-1\.9\.1\/jquery\.min\.js$/,
+    /^libs\/bulma-0\.9\.3\/css\/bulma\.min\.css$/,
+    /^libs\/fontawesome-free-5\.15\.4\/(?:css\/(?:fontawesome|solid)\.min\.css|webfonts\/fa-solid-900\.woff2)$/,
+    /^index\.html$/,
+    /^css\/(?:style|aiTutor)\.css$/,
+    /^css\/(?:img\/[\w-]+\.(?:png|jpg)|fonts\/[\w-]+\.(?:woff|cur))$/,
+    /^js\/(?:main_v33|aiTutor_v22|createWorldData|loadModels|location_ai_knowledge|minimap|riverTelemetry|weather)\.js$/,
+    /^libs\/(?:camera-controls|threejs(?:\/(?:core|math))?)\/[\w.-]+\.js$/,
+    /^models\/(?:modelExternal|polyModels\/Models)\/[\w -]+\.(?:obj|mtl)$/,
+    /^models\/polyModels\/Textures\/[\w -]+\.png$/,
+    /^sources\/(?:FloodTiles|buildingMetaDict|mitigationMetaData(?:New)?)\.json$/,
+    /^sources\/maps\/(?:iowa_city|cedar_rapids|des_moines|davenport|greenville|st_bernard)\/(?:GroundTiles|SurfaceTiles(?:_v2)?)\.json$/
+];
+app.get(/.*/, (req, res) => {
+    const file = req.path === "/" ? "index.html" : decodeURIComponent(req.path.slice(1));
+    if (!publicPaths.some(pattern => pattern.test(file))) return res.sendStatus(404);
+    res.set("X-Content-Type-Options", "nosniff");
+    res.sendFile(file, { root: __dirname, dotfiles: "deny" });
+});
+
+app.use((req, res) => res.sendStatus(404));
+app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const code = err instanceof URIError ? 400 : [400, 404, 413, 415].includes(err.status) ? err.status : 500;
+    res.status(code).json({ error: code === 500 ? "Server error" : "Request rejected" });
+});
+
+if (require.main === module) {
+    app.listen(port, localMaps ? "127.0.0.1" : "0.0.0.0", async () => {
+        console.log("FloodGame listening on port " + port);
+        if (!pool && !restUrl) return console.log("Chat logging disabled (no database configured)");
+        try {
+            if (pool) await pool.query("SELECT id, session_id, location, role, message, timestamp FROM public.ai_chat_logs LIMIT 0");
+            else await rest("GET", { select: "id", limit: "0" });
+            console.log("Chat logging ready (" + mode + ")");
+        } catch (err) {
+            databaseWarning(err);
+        }
+    });
+}
+module.exports = app;

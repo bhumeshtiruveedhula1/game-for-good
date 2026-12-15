@@ -2,29 +2,19 @@
 <html>
 
 <head>
-  <!-- Google tag (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-022M5E241W"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-
-    gtag('config', 'G-022M5E241W');
-  </script>
-
+  <link rel="icon" href="data:,">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, height=device-height">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>FloodGame</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.3/css/bulma.min.css">
-  <script src="https://kit.fontawesome.com/b11836b105.js" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="./libs/bulma-0.9.3/css/bulma.min.css">
+  <link rel="stylesheet" href="./libs/fontawesome-free-5.15.4/css/fontawesome.min.css">
+  <link rel="stylesheet" href="./libs/fontawesome-free-5.15.4/css/solid.min.css">
   <link rel="stylesheet" href="./css/style.css?v=28">
   <link rel="stylesheet" href="./css/aiTutor.css?v=19">
-  <script src="//ajax.googleapis.com/ajax/libs/jquery/1.9.1/jquery.min.js"></script>
-  <!-- Load local configuration (ignored by git, see js/config.example.js) -->
-  <script src="./js/config.js"></script>
+  <script src="./libs/jquery-1.9.1/jquery.min.js"></script>
   <script>
     window.GOOGLE_MAPS_API_KEY = window.GOOGLE_MAPS_API_KEY || "";
   </script>
@@ -37,16 +27,17 @@
 </head>
 
 <body>
+  <div id="purchase-status" role="status" hidden
+    style="position:fixed;top:15%;left:50%;transform:translateX(-50%);padding:10px 18px;background:#0f172a;color:white;border-radius:10px;z-index:9999;pointer-events:none"></div>
   <!-- Full-Screen Simulation Loading Overlay -->
-  <div id="sim-loading-overlay" class="is-hidden"
+  <div id="sim-loading-overlay" role="status" class="is-hidden"
     style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 99999; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; text-align: center; transition: opacity 0.4s ease;">
     <div style="font-size: 3rem; margin-bottom: 1rem; color: #60a5fa;">
       <i class="fas fa-water fa-spin"></i>
     </div>
     <h2 style="font-size: 1.8rem; font-weight: 800; color: #ffffff; margin-bottom: 0.5rem; letter-spacing: 0.5px;">
       Loading Flood Simulation</h2>
-    <p style="color: #94a3b8; font-size: 1rem; font-weight: 600;">Generating 3D terrain mesh & hydrological elevation
-      data...</p>
+    <p style="color: #94a3b8; font-size: 1rem; font-weight: 600;">Loading terrain, buildings and map data. This may take a few seconds.</p>
   </div>
 
   <!-- Full-Screen 3D WebGL Canvas Background -->
@@ -85,7 +76,7 @@
       </div>
 
       <!-- Quick Weather Atmosphere Switcher Button -->
-      <div class="hud-card-item weather-hud-control" onclick="cycleWeatherAtmosphere()" title="Click to cycle atmosphere (Clear / Rainstorm / Cat 4 Hurricane)">
+      <div class="hud-card-item weather-hud-control" onclick="cycleWeatherAtmosphere()" title="Visual weather only. Flood levels stay fixed. Click to change the atmosphere.">
         <div class="hud-card-text">
           <div class="hud-card-label" style="font-size: 0.6rem; color: #94a3b8; letter-spacing: 0.5px;">ATMOSPHERE:</div>
           <div id="weather-hud-badge" class="weather-badge-pill">
@@ -195,7 +186,7 @@
         style="background: linear-gradient(135deg, #A0AEC0 0%, #3b82f6 100%); color: #ffffff; box-shadow: 0 0 14px rgba(160, 174, 192, 0.5);">
         <i class="fas fa-robot"></i>
       </div>
-      <span class="hud-circle-btn-label">AI GUIDE</span>
+      <span class="hud-circle-btn-label">GUIDE</span>
     </div>
 
   </div>
@@ -220,7 +211,7 @@
     <div class="minimap-body" style="padding: 12px !important;">
       <canvas id="minimap-canvas" width="245" height="245"
         style="width: 245px !important; height: 245px !important; display: block !important;"></canvas>
-      <div class="minimap-coords-badge">50x50 km²</div>
+      <div class="minimap-coords-badge">50 × 50 tiles</div>
     </div>
   </div>
 
@@ -281,7 +272,7 @@
         <div class="hud-ability-card mitigation-option" id="add_structure_mit">
           <div class="hud-ability-header">
             <span>Add Structure</span>
-            <span class="hud-ability-cost mitigation-cost">$10k</span>
+            <span class="hud-ability-cost mitigation-cost">$465k</span>
           </div>
           <div class="hud-ability-control">
             <select id="buildingOptionsSelect" class="hud-select">
@@ -289,17 +280,17 @@
               <option value="Res2">M. Residential</option>
               <option value="Res3">L. Residential</option>
               <option value="Com">Commercial Bldng.</option>
-              <option value="Ind">Industrial Bldng.</option>
+              <option value="Ind" disabled>Industrial Bldng. (unavailable)</option>
               <option value="Hos">Hospital</option>
               <option value="Fire">Fire Station</option>
               <option value="Pol">Police Station</option>
-              <option value="Wat">Water Treatment</option>
+              <option value="Wat" disabled>Water Treatment (unavailable)</option>
               <option value="School">School</option>
-              <option value="t1">Tree</option>
-              <option value="road">Road</option>
-              <option value="road_h">Road_H</option>
-              <option value="road_c">Road_C</option>
-              <option value="parking">Parking</option>
+              <option value="t1" disabled>Tree (unavailable)</option>
+              <option value="road" disabled>Road (unavailable)</option>
+              <option value="road_h" disabled>Road_H (unavailable)</option>
+              <option value="road_c" disabled>Road_C (unavailable)</option>
+              <option value="parking" disabled>Parking (unavailable)</option>
             </select>
             <div class="mitigation-status">
               <input type="checkbox" class="hud-checkbox">
@@ -328,7 +319,7 @@
         <div class="hud-ability-card mitigation-option" id="flood_wall_mit">
           <div class="hud-ability-header">
             <span>Flood Wall</span>
-            <span class="hud-ability-cost mitigation-cost">$50k</span>
+            <span class="hud-ability-cost mitigation-cost">$19k</span>
           </div>
           <div class="hud-ability-control">
             <select class="hud-select">
@@ -346,14 +337,13 @@
         <div class="hud-ability-card mitigation-option" id="sand_bag_mit">
           <div class="hud-ability-header">
             <span>Sandbags</span>
-            <span class="hud-ability-cost mitigation-cost">$10k</span>
+            <span class="hud-ability-cost mitigation-cost">Select a building</span>
           </div>
           <div class="hud-ability-control">
             <select class="hud-select">
               <option selected value="1">1 feet</option>
               <option value="2">2 feet</option>
               <option value="3">3 feet</option>
-              <option value="4">4 feet</option>
             </select>
             <div class="mitigation-status">
               <input type="checkbox" class="hud-checkbox">
@@ -364,7 +354,7 @@
         <div class="hud-ability-card mitigation-option" id="insurance_mit">
           <div class="hud-ability-header">
             <span>Flood Insurance</span>
-            <span class="hud-ability-cost mitigation-cost">$5k</span>
+            <span class="hud-ability-cost mitigation-cost">Select a building</span>
           </div>
           <div class="hud-ability-control">
             <span>Protect assets</span>
@@ -377,7 +367,7 @@
         <div class="hud-ability-card mitigation-option" id="relocate_structure_mit">
           <div class="hud-ability-header">
             <span>Relocate Structure</span>
-            <span class="hud-ability-cost mitigation-cost">$150k</span>
+            <span class="hud-ability-cost mitigation-cost">Select a building</span>
           </div>
           <div class="hud-ability-control">
             <span>Move building</span>
@@ -390,7 +380,7 @@
         <div class="hud-ability-card mitigation-option" id="remove_structure_mit">
           <div class="hud-ability-header">
             <span>Demolish</span>
-            <span class="hud-ability-cost mitigation-cost">$10k</span>
+            <span class="hud-ability-cost mitigation-cost">$250</span>
           </div>
           <div class="hud-ability-control">
             <span>Clear structure</span>
@@ -403,7 +393,7 @@
         <div class="hud-ability-card mitigation-option" id="elevate_structure_mit">
           <div class="hud-ability-header">
             <span>Elevate Structure</span>
-            <span class="hud-ability-cost mitigation-cost">$100k</span>
+            <span class="hud-ability-cost mitigation-cost">Select a building</span>
           </div>
 
           <!-- Interactive Visual Schematic Component -->
@@ -506,17 +496,17 @@
         <div class="hud-ability-card mitigation-option" id="wetfloodproofing_mit">
           <div class="hud-ability-header">
             <span>Wet Floodproofing</span>
-            <span class="hud-ability-cost mitigation-cost">$20k</span>
+            <span class="hud-ability-cost mitigation-cost">Unavailable</span>
           </div>
+          <small>Unavailable. No damage reduction is simulated.</small>
           <div class="hud-ability-control">
-            <select class="hud-select">
+            <select disabled class="hud-select">
               <option selected value="1">1 feet</option>
               <option value="2">2 feet</option>
               <option value="3">3 feet</option>
-              <option value="4">4 feet</option>
             </select>
             <div class="mitigation-status">
-              <input type="checkbox" class="hud-checkbox">
+              <input disabled type="checkbox" class="hud-checkbox">
             </div>
           </div>
         </div>
@@ -524,17 +514,17 @@
         <div class="hud-ability-card mitigation-option" id="dryfloodproofing_mit">
           <div class="hud-ability-header">
             <span>Dry Floodproofing</span>
-            <span class="hud-ability-cost mitigation-cost">$30k</span>
+            <span class="hud-ability-cost mitigation-cost">Unavailable</span>
           </div>
+          <small>Unavailable. No damage reduction is simulated.</small>
           <div class="hud-ability-control">
-            <select class="hud-select">
+            <select disabled class="hud-select">
               <option selected value="1">1 feet</option>
               <option value="2">2 feet</option>
               <option value="3">3 feet</option>
-              <option value="4">4 feet</option>
             </select>
             <div class="mitigation-status">
-              <input type="checkbox" class="hud-checkbox">
+              <input disabled type="checkbox" class="hud-checkbox">
             </div>
           </div>
         </div>
@@ -542,16 +532,17 @@
         <div class="hud-ability-card mitigation-option" id="shelter_mit">
           <div class="hud-ability-header">
             <span>Add Shelter</span>
-            <span class="hud-ability-cost mitigation-cost">$465k</span>
+            <span class="hud-ability-cost mitigation-cost">Unavailable</span>
           </div>
+          <small>Unavailable. Shelter capacity is not simulated.</small>
           <div class="hud-ability-control">
-            <select class="hud-select">
+            <select disabled class="hud-select">
               <option selected value="Shel1">Small</option>
               <option value="Shel2">Medium</option>
               <option value="Shel3">Big</option>
             </select>
             <div class="mitigation-status">
-              <input type="checkbox" class="hud-checkbox">
+              <input disabled type="checkbox" class="hud-checkbox">
             </div>
           </div>
         </div>
@@ -753,11 +744,9 @@
             style="display: flex; align-items: center; justify-content: space-between; background: rgba(30, 41, 59, 0.6); padding: 10px 14px; border-radius: 12px; border-left: 4px solid #A0AEC0;">
             <div>
               <span style="font-weight: 700; color: #ffffff; font-size: 0.88rem;">️ Permanent Flood Wall</span>
-              <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">100% elevation protection against high
-                river crests</div>
+              <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Raises the barrier by 1–4 ft</div>
             </div>
-            <span style="font-weight: 800; color: #A0AEC0; font-size: 0.92rem; white-space: nowrap;">$1,200,000 /
-              tile</span>
+            <span style="font-weight: 800; color: #A0AEC0; font-size: 0.92rem; white-space: nowrap;">$38–190 / ft</span>
           </div>
 
           <div
@@ -767,30 +756,25 @@
               <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Low-cost emergency perimeter defense
               </div>
             </div>
-            <span style="font-weight: 800; color: #f5d060; font-size: 0.92rem; white-space: nowrap;">$150,000 /
-              tile</span>
+            <span style="font-weight: 800; color: #f5d060; font-size: 0.92rem; white-space: nowrap;">$33–99 / ft</span>
           </div>
 
           <div
             style="display: flex; align-items: center; justify-content: space-between; background: rgba(30, 41, 59, 0.6); padding: 10px 14px; border-radius: 12px; border-left: 4px solid #38bdf8;">
             <div>
               <span style="font-weight: 700; color: #ffffff; font-size: 0.88rem;"> Dry Floodproofing</span>
-              <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Waterproof seal around structure walls
-                (1-4 ft)</div>
+              <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">No damage reduction is simulated</div>
             </div>
-            <span style="font-weight: 800; color: #38bdf8; font-size: 0.92rem; white-space: nowrap;">$400,000 /
-              structure</span>
+            <span style="font-weight: 800; color: #38bdf8; font-size: 0.92rem; white-space: nowrap;">Unavailable</span>
           </div>
 
           <div
             style="display: flex; align-items: center; justify-content: space-between; background: rgba(30, 41, 59, 0.6); padding: 10px 14px; border-radius: 12px; border-left: 4px solid #a78bfa;">
             <div>
               <span style="font-weight: 700; color: #ffffff; font-size: 0.88rem;"> Wet Floodproofing</span>
-              <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Equalizes hydrostatic pressure in
-                utility spaces</div>
+              <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">No damage reduction is simulated</div>
             </div>
-            <span style="font-weight: 800; color: #a78bfa; font-size: 0.92rem; white-space: nowrap;">$250,000 /
-              structure</span>
+            <span style="font-weight: 800; color: #a78bfa; font-size: 0.92rem; white-space: nowrap;">Unavailable</span>
           </div>
 
           <div
@@ -800,8 +784,7 @@
               <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Lifts building foundation above crest
                 line</div>
             </div>
-            <span style="font-weight: 800; color: #34d399; font-size: 0.92rem; white-space: nowrap;">$800,000 /
-              level</span>
+            <span style="font-weight: 800; color: #34d399; font-size: 0.92rem; white-space: nowrap;">$30–54 / sq ft</span>
           </div>
 
           <div
@@ -809,11 +792,9 @@
             <div>
               <span style="font-weight: 700; color: #ffffff; font-size: 0.88rem;"> National Flood Insurance
                 Policy</span>
-              <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Reimburses 80% of structural flood
-                damage loss</div>
+              <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 2px;">Covers 85% of simulated loss</div>
             </div>
-            <span style="font-weight: 800; color: #f472b6; font-size: 0.92rem; white-space: nowrap;">$300,000 /
-              policy</span>
+            <span style="font-weight: 800; color: #f472b6; font-size: 0.92rem; white-space: nowrap;">0.5–1% of value</span>
           </div>
         </div>
       </section>
@@ -1025,7 +1006,7 @@
             <div class="content goal-information">
               <div class="game-progress-info">
                 <div class="has-text-weight-bold">
-                  Secure Critical Buildings:
+                  Flooded Critical Buildings:
                 </div>
                 <div class="has-text-right">
                   5 / 8
@@ -1051,7 +1032,7 @@
               </div>
               <div class="game-progress-info">
                 <div class="has-text-weight-bold">
-                  Shelter 100 People:
+                  Shelter Goal:
                 </div>
                 <div class="has-text-right">
                   0 / 100
@@ -1095,13 +1076,13 @@
           <i class="fas fa-robot"></i>
         </div>
         <div>
-          <div style="color: white; font-weight: 800; font-size: 0.98rem; letter-spacing: 0.3px;">AI Flood Tutor</div>
+          <div style="color: white; font-weight: 800; font-size: 0.98rem; letter-spacing: 0.3px;">Rule-based Strategy Guide</div>
           <div style="color: #A0AEC0; font-size: 0.72rem; font-weight: 600;" id="ai-chat-city-sub">Location Strategy
             Assistant</div>
         </div>
       </div>
-      <button onclick="toggleAITutorBubble(false)"
-        style="background: transparent; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer; padding: 2px 6px;"></button>
+      <button aria-label="Close guide" onclick="toggleAITutorBubble(false)"
+        style="background: transparent; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer; padding: 2px 6px;">×</button>
     </div>
 
     <!-- Chat Scroll Area -->
@@ -1141,8 +1122,7 @@
       <!-- Initial Assistant Message -->
       <div class="ai-msg bot"
         style="background: rgba(15, 23, 42, 0.85); border-left: 3px solid #A0AEC0; border-radius: 8px; padding: 8px 12px; color: #e2e8f0; font-size: 0.8rem; line-height: 1.45;">
-        Hi! I'm your AI Flood Assistant. Click any quick question below or ask me anything about your current map,
-        budget, or flood walls!
+        Ask about your city, budget or flood walls. This guide uses preset rules and cannot place defenses.
       </div>
     </div>
 
@@ -1160,14 +1140,15 @@
         Budget Tips?</button>
     </div>
 
+    <div id="chat-status" role="status" style="background:#0f172a;color:#cbd5e1;font-size:0.76rem;padding:0 12px"></div>
     <!-- Chat Input -->
     <div
       style="padding: 10px 12px; background: #0f172a; border-top: 1px solid rgba(255,255,255,0.1); display: flex; gap: 8px;">
-      <input type="text" id="ai-chat-input" placeholder="Ask AI Flood Tutor..."
+      <input type="text" id="ai-chat-input" maxlength="3000" placeholder="Ask the strategy guide..."
         onkeydown="if(event.key==='Enter') sendAIChatMessage()"
         style="flex: 1; background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255,255,255,0.2); border-radius: 20px; padding: 6px 14px; color: white; font-size: 0.8rem; outline: none;">
-      <button onclick="sendAIChatMessage()"
-        style="background: #A0AEC0; border: none; border-radius: 50%; width: 32px; height: 32px; color: #0f172a; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center;"></button>
+      <button aria-label="Send question" onclick="sendAIChatMessage()"
+        style="background: #A0AEC0; border: none; border-radius: 50%; width: 32px; height: 32px; color: #0f172a; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center;">➤</button>
     </div>
   </div>
   <div class="modal closeableModel" id="modalInfo">
@@ -1446,15 +1427,14 @@
             <h3
               style="font-size: 1.25rem; color: #1a2a3a; font-weight: 800; margin: 0; padding: 0; letter-spacing: 0.5px;">
               Custom Simulation Sandbox</h3>
-            <span style="font-size: 0.82rem; color: #64748b;">Generate a real-world 3D terrain model for any city or
-              town in the United States</span>
+            <span style="font-size: 0.82rem; color: #64748b;">Custom maps are unavailable in the hosted demo. Choose one of the six built-in cities.</span>
           </div>
         </div>
 
         <div class="custom-city-controls"
           style="display: flex; gap: 14px; width: 100%; position: relative; overflow: visible; align-items: center; flex-wrap: wrap; margin-top: 5px;">
           <div style="position: relative; flex: 1; min-width: 280px; overflow: visible;">
-            <input id="custom-city-input" type="text"
+            <input id="custom-city-input" disabled type="text"
               placeholder="Enter a US city (e.g. New Orleans, LA or Seattle, WA)" autocomplete="off"
               style="width: 100%; padding: 13px 18px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; color: #1a2a3a; font-size: 0.92rem; outline: none; transition: border-color 0.25s, box-shadow 0.25s;"
               onfocus="this.style.borderColor='#f5d060'; this.style.boxShadow='0 0 10px rgba(245,208,96,0.25)';"
@@ -1464,7 +1444,7 @@
               style="position: absolute; top: 100%; left: 0; width: 100%; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; display: none; flex-direction: column; z-index: 10000; max-height: 180px; overflow-y: auto; margin-top: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);">
             </div>
           </div>
-          <button onclick="generateCustomMap()"
+          <button disabled onclick="generateCustomMap()"
             style="padding: 13px 32px; border-radius: 12px; border: 1px solid #fce8a6; background: linear-gradient(180deg, #f7d770 0%, #e0a316 100%); color: #2b1800; font-weight: 800; font-size: 0.92rem; cursor: pointer; transition: all 0.25s ease; white-space: nowrap; display: flex; align-items: center; gap: 10px; box-shadow: 0 4px 12px rgba(224, 163, 22, 0.25);"
             onmouseover="this.style.background='linear-gradient(180deg, #ffe080 0%, #ebaf20 100%)'; this.style.transform='translateY(-1px)'; this.style.boxShadow='0 6px 16px rgba(224, 163, 22, 0.35)';"
             onmouseout="this.style.background='linear-gradient(180deg, #f7d770 0%, #e0a316 100%)'; this.style.transform='none'; this.style.boxShadow='0 4px 12px rgba(224, 163, 22, 0.25)';">
@@ -1535,21 +1515,22 @@
             <input type="radio" name="scenario-unified" value="clear_live" checked>
             <i class="fas fa-sun" style="color: #f59e0b;"></i> Clear &amp; Sunny
           </label>
-          <label title="Simulate a heavy rainstorm flooding the city">
+          <label title="Show rain effects">
             <input type="radio" name="scenario-unified" value="rain_live">
             <i class="fas fa-cloud-showers-heavy" style="color: #38bdf8;"></i> Rainstorm
           </label>
-          <label title="Simulate a category 4 hurricane hitting the city">
+          <label title="Show hurricane effects">
             <input type="radio" name="scenario-unified" value="hurricane_live">
             <i class="fas fa-wind" style="color: #ef4444;"></i> Cat 4 Hurricane
           </label>
-          <label id="historic-disaster-option" title="Replay the most famous real flood disaster at this location, with real weather data" style="display:none;">
+          <label id="historic-disaster-option" title="Show historical context and weather effects" style="display:none;">
             <input type="radio" name="scenario-unified" value="historical">
             <i class="fas fa-bolt" style="color: #a855f7;"></i> Famous Disaster
           </label>
         </div>
       </div>
 
+      <p style="font-size:0.8rem;text-align:center">Weather is visual only. The game does not simulate rainfall runoff.</p>
       <button class="launch-button button is-static" id="start-map-init" onclick="startGame(sendStartInformation())">
         Launch Simulation &raquo;
       </button>
@@ -1655,7 +1636,7 @@
             the status bar up top.</li>
           <li>Click the <strong>Risks</strong> button to view flood-prone areas.</li>
           <li>Hover over mitigation or structure options to see descriptions.</li>
-          <li>Use the AI guide to learn and help with decision making!</li>
+          <li>Use the rule-based guide to learn and help with decision making!</li>
           <li>Once the simulation starts, the game timer will run. Make your decisions strategically!</li>
           <li>Watch the <a href="https://hydroinformatics.uiowa.edu/" target="_blank">How to Play Guide</a> for more
             details.</li>
@@ -1876,9 +1857,9 @@
           ],
           "keyRisks": "Low-elevation flood plains and coastal lines vulnerable to flood waves.",
           "strategies": {
-            "highBudget": "Construct continuous Flood Walls ($1.2M) along primary riverfront segments, and safeguard Hospitals (Hos) with secondary perimeters.",
-            "mediumBudget": "Elevate local homes (Res) and use Dry Floodproofing on commercial storefronts (Com) to mitigate damages.",
-            "lowBudget": "Focus sandbag defenses ($150k) strictly around vital public assets like Hospitals (Hos) and Water Works (Wat) to keep basic services online."
+            "highBudget": "Construct continuous Flood Walls along primary riverfront segments, and safeguard Hospitals (Hos) with secondary perimeters.",
+            "mediumBudget": "Elevate local homes (Res) and place sandbags around commercial storefronts (Com) to mitigate damages.",
+            "lowBudget": "Focus sandbag defenses strictly around vital public assets like Hospitals (Hos) and Water Works (Wat) to keep basic services online."
           }
         };
       }
@@ -1900,12 +1881,16 @@
         badgeEl.style.backgroundColor = rec.budgetColor;
       }
 
-      const descEl = document.querySelector("#modalAIAdvisor #ai-city-desc");
-      if (descEl) descEl.innerHTML = `<strong>Overview:</strong> ${rec.description}<br><br><strong>Primary Hazard:</strong> ${rec.keyRisks}`;
+      const descEl = document.getElementById("ai-city-desc");
+      if (descEl) descEl.textContent = rec.description + " " + rec.keyRisks;
 
       const listEl = document.getElementById("ai-priority-list");
       if (listEl) {
-        listEl.innerHTML = rec.priorityBuildings.map(b => `<li>${b}</li>`).join("");
+        listEl.replaceChildren(...rec.priorityBuildings.map(building => {
+          const item = document.createElement("li");
+          item.textContent = building;
+          return item;
+        }));
       }
 
       const strategyEl = document.getElementById("ai-strategy-text");
@@ -2054,7 +2039,7 @@
       const select = document.getElementById("buildingOptionsSelect");
       if (select) {
         select.value = "Res1";
-        // select.dispatchEvent(new Event('change'));
+        select.dispatchEvent(new Event('change'));
       }
       /* Optional auto-equip: uncomment to automatically arm tool on button click
       const checkbox = document.querySelector("#add_structure_mit input[type='checkbox']");
@@ -2067,7 +2052,7 @@
       const select = document.getElementById("buildingOptionsSelect");
       if (select) {
         select.value = "road";
-        // select.dispatchEvent(new Event('change'));
+        select.dispatchEvent(new Event('change'));
       }
       /* Optional auto-equip: uncomment to automatically arm tool on button click
       const checkbox = document.querySelector("#add_structure_mit input[type='checkbox']");
@@ -2080,7 +2065,7 @@
       const select = document.querySelector("#change_tile_mit select");
       if (select) {
         select.value = "c1";
-        // select.dispatchEvent(new Event('change'));
+        select.dispatchEvent(new Event('change'));
       }
       /* Optional auto-equip: uncomment to automatically arm tool on button click
       const checkbox = document.querySelector("#change_tile_mit input[type='checkbox']");
@@ -2105,7 +2090,7 @@
       const select = document.getElementById("buildingOptionsSelect");
       if (select) {
         select.value = "t1";
-        // select.dispatchEvent(new Event('change'));
+        select.dispatchEvent(new Event('change'));
       }
       /* Optional auto-equip: uncomment to automatically arm tool on button click
       const checkbox = document.querySelector("#add_structure_mit input[type='checkbox']");
@@ -2298,7 +2283,7 @@
 
     // 2. Query Nominatim (with email header) and filter in JS to support small towns/villages
     citySearchTimeout = setTimeout(() => {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=15&email=uihilab@gmail.com&countrycodes=us`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=15&countrycodes=us`;
       fetch(url)
         .then(r => r.json())
         .then(data => {

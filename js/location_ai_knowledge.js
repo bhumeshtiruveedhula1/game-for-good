@@ -22,7 +22,7 @@ window.LOCATION_AI_KNOWLEDGE = {
  " Hospitals (Hos) & Medical Infrastructure",
  " Schools (School) & Educational Facilities",
  " Residential Neighborhoods (Res1, Res2, Res3)",
- "️ Emergency Flood Shelters (Shel1, Shel2)"
+ "Residential buildings (Res)"
  ],
  "keyRisks": "Iowa River rapid crests, flash flooding, and Coralville reservoir spillway surges.",
  "strategies": {
@@ -73,7 +73,7 @@ window.LOCATION_AI_KNOWLEDGE = {
  " Regional Hospitals (Hos)",
  " Commercial Shops & Hotels (Com, Htl)",
  " Low-Elevation Residential Neighborhoods (Res1, Res2)",
- "️ Emergency Flood Shelters (Shel1, Shel2)"
+ "Residential buildings (Res)"
  ],
  "keyRisks": "Spring Mississippi River snowmelt crests and long-duration flood stages.",
  "strategies": {
@@ -104,16 +104,16 @@ window.LOCATION_AI_KNOWLEDGE = {
  "description": "Coastal parish adjacent to New Orleans, heavily impacted during Hurricane Katrina in 2005 when storm surge breached surrounding levees.",
  "floodHistory": "During Hurricane Katrina in August 2005, Category 3+ storm surges breached the MRGO and Industrial Canal levees, leaving 98% of St. Bernard Parish under 8–12 feet of water.",
  "priorityBuildings": [
- "️ Hurricane Evacuation Shelters (Shel1, Shel2, Shel3)",
+ "Residential buildings (Res)",
  " Police (Pol) & Fire Stations (Fire)",
  " Water Infrastructure & Pump Stations (Wat)",
  " Coastal Residential Communities (Res1, Res2)"
  ],
  "keyRisks": "Category 3+ Hurricane storm surges and storm canal breaches.",
  "strategies": {
- "highBudget": "Construct maximum-height Flood Walls along storm canals and heavily fortify Hurricane Shelters (Shel).",
+ "highBudget": "Construct maximum-height Flood Walls along storm canals and heavily fortify residential buildings.",
  "mediumBudget": "Elevate Residential (Res) structures and fortify Water/Pump Infrastructure (Wat).",
- "lowBudget": "Sandbag perimeter fences around designated Hurricane Shelters (Shel) and vital Water Infrastructure (Wat)."
+ "lowBudget": "Sandbag perimeter fences around designated residential buildings and vital Water Infrastructure (Wat)."
  }
  }
 };
