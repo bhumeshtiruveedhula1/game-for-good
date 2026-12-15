@@ -177,7 +177,13 @@ function validateScenario(scenario, cityId) {
 }
 
 function validateClientMetrics(metrics) {
-  if (metrics === undefined) return null;
+  if (metrics === undefined) {
+    throw new StrategistValidationError(
+      400,
+      "MISSING_METRICS",
+      "state.metrics is required for live-state parity verification."
+    );
+  }
   if (!isPlainObject(metrics)) {
     throw new StrategistValidationError(400, "INVALID_METRICS", "state.metrics must be an object.");
   }

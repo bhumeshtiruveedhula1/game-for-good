@@ -30,11 +30,12 @@ test("public game files and liveness only", async t => {
     const call = await gateway(t);
     assert.deepEqual(await (await call("/health")).json(), { status: "ok" });
     for (const path of ["/", "/index.html", "/js/main_v33.js", "/js/floodIntelligence.js",
-        "/css/floodIntelligence.css", "/libs/threejs/three.module.js",
+        "/css/floodIntelligence.css", "/libs/jquery-3.7.1/jquery.min.js", "/libs/threejs/three.module.js",
         "/sources/maps/des_moines/GroundTiles.json", "/models/polyModels/Textures/SPB_City%20Hall.png"]) {
         assert.equal((await call(path)).status, 200, path);
     }
     for (const path of ["/.env", "/.env.example", "/.git/config", "/server.js", "/setup.sql", "/README.md",
+        "/libs/jquery-1.9.1/jquery.min.js",
         "/js/config.js", "/js/config.example.js", "/sources/maps/map_generator.py", "/package.json",
         "/ai/data/pairs.jsonl", "/ai/artifacts/strategist.bin", "/backend/strategist/optimizer.mjs",
         "/backend/strategist/worker.mjs", "/backend/strategist/service.js", "/backend/strategist/validator.mjs",
@@ -104,4 +105,74 @@ test("isolated PostgreSQL lifecycle", { skip: !process.env.TEST_DATABASE_URL }, 
         assert.equal((await call(path, "DELETE", undefined, key)).status, 200);
     }
     assert.equal((await call(path, "GET", undefined, key)).status, 404);
+});
+
+test("public /log rate limiting ignores spoofed X-Forwarded-For unless RENDER=true", async t => {
+    const prevRender = process.env.RENDER;
+    t.after(() => {
+        if (prevRender === undefined) delete process.env.RENDER;
+        else process.env.RENDER = prevRender;
+    });
+
+    const callDirect = await gateway(t, { RENDER: "" });
+    const portDirect = await (async () => {
+        // Test via direct fetch so we can vary X-Forwarded-For per request
+        delete require.cache[require.resolve("../server")];
+        Object.assign(process.env, {
+            DATABASE_URL: "", POSTGREST_URL: "", POSTGREST_JWT_SECRET: "", ADMIN_KEY: "",
+            NODE_ENV: "production", ENABLE_CUSTOM_MAPS: "false", RENDER: ""
+        });
+        const srv = require("../server").listen(0, "127.0.0.1");
+        await once(srv, "listening");
+        t.after(() => srv.close());
+        return srv.address().port;
+    })();
+    void callDirect;
+
+    for (let i = 0; i < 60; i++) {
+        const res = await fetch("http://127.0.0.1:" + portDirect + "/log", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.0.0." + (i + 1) },
+            body: JSON.stringify(turn)
+        });
+        assert.equal(res.status, 200);
+    }
+    const blockedDirect = await fetch("http://127.0.0.1:" + portDirect + "/log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.0.0.250" },
+        body: JSON.stringify(turn)
+    });
+    assert.equal(blockedDirect.status, 429);
+    const blockedJson = await blockedDirect.json();
+    assert.equal(blockedJson.code, "RATE_LIMITED");
+    assert.ok(blockedDirect.headers.get("retry-after"));
+    assert.equal((await fetch("http://127.0.0.1:" + portDirect + "/health")).status, 200);
+
+    // When RENDER=true, single proxy X-Forwarded-For isolates distinct clients
+    delete require.cache[require.resolve("../server")];
+    process.env.RENDER = "true";
+    const srvRender = require("../server").listen(0, "127.0.0.1");
+    await once(srvRender, "listening");
+    t.after(() => srvRender.close());
+    const portRender = srvRender.address().port;
+    for (let i = 0; i < 60; i++) {
+        const res = await fetch("http://127.0.0.1:" + portRender + "/log", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Forwarded-For": "198.51.100.1" },
+            body: JSON.stringify(turn)
+        });
+        assert.equal(res.status, 200);
+    }
+    const blockedClientA = await fetch("http://127.0.0.1:" + portRender + "/log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": "198.51.100.1" },
+        body: JSON.stringify(turn)
+    });
+    assert.equal(blockedClientA.status, 429);
+    const allowedClientB = await fetch("http://127.0.0.1:" + portRender + "/log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": "198.51.100.2" },
+        body: JSON.stringify(turn)
+    });
+    assert.equal(allowedClientB.status, 200);
 });

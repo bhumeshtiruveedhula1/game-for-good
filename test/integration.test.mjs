@@ -285,7 +285,8 @@ test("validator rejects invalid cities, coordinates, levels, duplicates, malform
   expectRejected(p => { p.spendingCap = "1000"; }, "INVALID_NUMBER");
   expectRejected(p => { p.spendingCap = NaN; }, "INVALID_NUMBER");
 
-  // State mismatch rejection
+  // State mismatch and missing live metrics rejection
+  expectRejected(p => { delete p.state.metrics; }, "MISSING_METRICS");
   expectRejected(p => { p.state.metrics.totalLoss += 1000; }, "STATE_MISMATCH");
   expectRejected(p => { p.state.metrics.affectedPeople += 5; }, "STATE_MISMATCH");
   expectRejected(p => { p.state.metrics.affectedBuildings += 1; }, "STATE_MISMATCH");
@@ -462,4 +463,41 @@ Module._load = function(request, parent, isMain) {
   assert.equal(result.inference, null);
   assert.ok(result.recommendations.length > 0);
   assert.equal(result.bestLearnedPair, null);
+});
+
+test("POST /api/strategist/analyze enforces 10 req/min rate limit without blocking /health", async t => {
+  const prevRender = process.env.RENDER;
+  process.env.RENDER = "";
+  t.after(() => {
+    if (prevRender === undefined) delete process.env.RENDER;
+    else process.env.RENDER = prevRender;
+  });
+
+  const { baseUrl, getHealth } = await startTestServer(t);
+  const fastPayload = makeCleanPayload("des_moines", { spendingCap: 0, stateRevision: 1 });
+
+  for (let i = 0; i < 10; i++) {
+    const res = await fetch(baseUrl + "/api/strategist/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113." + (i + 1) },
+      body: JSON.stringify({ ...fastPayload, stateRevision: i + 1, state: { ...fastPayload.state, stateRevision: i + 1 } }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("x-ratelimit-limit"), "10");
+  }
+
+  const limited = await fetch(baseUrl + "/api/strategist/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.99" },
+    body: JSON.stringify({ ...fastPayload, stateRevision: 11, state: { ...fastPayload.state, stateRevision: 11 } }),
+  });
+  assert.equal(limited.status, 429);
+  const limitedJson = await limited.json();
+  assert.equal(limitedJson.code, "RATE_LIMITED");
+  assert.ok(limitedJson.retryAfterSeconds >= 1);
+  assert.ok(limited.headers.get("retry-after"));
+
+  const health = await getHealth();
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: "ok" });
 });

@@ -220,26 +220,62 @@ class RiverTelemetryManager {
             statusEmoji = '🔴'; statusText = 'Dangerous — major flooding'; statusColor = '#ef4444';
         }
 
-        hudEl.innerHTML = `
-            <div class="telemetry-inner" title="Live river sensor data from the US Geological Survey, updated every 15 minutes.">
-                <div class="telemetry-top">
-                    <span class="telemetry-pulse" style="background:${statusColor}; box-shadow: 0 0 8px ${statusColor};"></span>
-                    <span class="telemetry-title">LIVE RIVER STATUS</span>
-                    <span class="telemetry-badge" style="background: ${statusColor}22; color: ${statusColor}; border-color: ${statusColor}55;">${statusEmoji} ${statusText}</span>
-                </div>
-                <div class="telemetry-metrics">
-                    <div class="telemetry-stat">
-                        <span class="stat-label">Depth:</span>
-                        <span class="stat-val">${depthText}</span>
-                    </div>
-                    <div class="telemetry-divider">|</div>
-                    <div class="telemetry-stat">
-                        <span class="stat-label">Speed:</span>
-                        <span class="stat-val">${flowText}</span>
-                    </div>
-                </div>
-            </div>
-        `;
+        hudEl.replaceChildren();
+        const inner = document.createElement("div");
+        inner.className = "telemetry-inner";
+        inner.title = "Live river sensor data from the US Geological Survey, updated every 15 minutes.";
+
+        const top = document.createElement("div");
+        top.className = "telemetry-top";
+
+        const pulse = document.createElement("span");
+        pulse.className = "telemetry-pulse";
+        pulse.style.background = statusColor;
+        pulse.style.boxShadow = `0 0 8px ${statusColor}`;
+
+        const title = document.createElement("span");
+        title.className = "telemetry-title";
+        title.textContent = "LIVE RIVER STATUS";
+
+        const badge = document.createElement("span");
+        badge.className = "telemetry-badge";
+        badge.style.background = `${statusColor}22`;
+        badge.style.color = statusColor;
+        badge.style.borderColor = `${statusColor}55`;
+        badge.textContent = `${statusEmoji} ${statusText}`;
+
+        top.append(pulse, title, badge);
+
+        const metrics = document.createElement("div");
+        metrics.className = "telemetry-metrics";
+
+        const depthStat = document.createElement("div");
+        depthStat.className = "telemetry-stat";
+        const depthLbl = document.createElement("span");
+        depthLbl.className = "stat-label";
+        depthLbl.textContent = "Depth:";
+        const depthVal = document.createElement("span");
+        depthVal.className = "stat-val";
+        depthVal.textContent = depthText;
+        depthStat.append(depthLbl, depthVal);
+
+        const divider = document.createElement("div");
+        divider.className = "telemetry-divider";
+        divider.textContent = "|";
+
+        const speedStat = document.createElement("div");
+        speedStat.className = "telemetry-stat";
+        const speedLbl = document.createElement("span");
+        speedLbl.className = "stat-label";
+        speedLbl.textContent = "Speed:";
+        const speedVal = document.createElement("span");
+        speedVal.className = "stat-val";
+        speedVal.textContent = flowText;
+        speedStat.append(speedLbl, speedVal);
+
+        metrics.append(depthStat, divider, speedStat);
+        inner.append(top, metrics);
+        hudEl.appendChild(inner);
     }
 
     renderHistoricalScenario(cityKey) {
@@ -255,21 +291,51 @@ class RiverTelemetryManager {
 
         hudEl.classList.remove("is-hidden");
 
-        hudEl.innerHTML = `
-            <div class="telemetry-inner historical-mode" title="${disaster.description}">
-                <div class="telemetry-top">
-                    <i class="fas fa-bolt" style="color: ${disaster.badgeColor}; font-size: 0.75rem;"></i>
-                    <span class="telemetry-title" style="color: #fca5a5;">DISASTER REPLAY</span>
-                    <span class="telemetry-badge" style="background: ${disaster.badgeColor}22; color: ${disaster.badgeColor}; border-color: ${disaster.badgeColor}55;">${disaster.badgeText}</span>
-                </div>
-                <div class="telemetry-metrics">
-                    <div class="telemetry-stat">
-                        <span class="stat-label" style="color:#fca5a5;">Event:</span>
-                        <span class="stat-val" style="color: #fca5a5; font-size:0.72rem;">${disaster.title}</span>
-                    </div>
-                </div>
-            </div>
-        `;
+        hudEl.replaceChildren();
+        const inner = document.createElement("div");
+        inner.className = "telemetry-inner historical-mode";
+        inner.title = disaster.description;
+
+        const top = document.createElement("div");
+        top.className = "telemetry-top";
+
+        const icon = document.createElement("i");
+        icon.className = "fas fa-bolt";
+        icon.style.color = disaster.badgeColor;
+        icon.style.fontSize = "0.75rem";
+
+        const title = document.createElement("span");
+        title.className = "telemetry-title";
+        title.style.color = "#fca5a5";
+        title.textContent = "DISASTER REPLAY";
+
+        const badge = document.createElement("span");
+        badge.className = "telemetry-badge";
+        badge.style.background = `${disaster.badgeColor}22`;
+        badge.style.color = disaster.badgeColor;
+        badge.style.borderColor = `${disaster.badgeColor}55`;
+        badge.textContent = disaster.badgeText;
+
+        top.append(icon, title, badge);
+
+        const metrics = document.createElement("div");
+        metrics.className = "telemetry-metrics";
+        const stat = document.createElement("div");
+        stat.className = "telemetry-stat";
+        const lbl = document.createElement("span");
+        lbl.className = "stat-label";
+        lbl.style.color = "#fca5a5";
+        lbl.textContent = "Event:";
+        const val = document.createElement("span");
+        val.className = "stat-val";
+        val.style.color = "#fca5a5";
+        val.style.fontSize = "0.72rem";
+        val.textContent = disaster.title;
+        stat.append(lbl, val);
+        metrics.appendChild(stat);
+
+        inner.append(top, metrics);
+        hudEl.appendChild(inner);
 
         // Automatically trigger matching atmospheric weather if WeatherSystem is loaded
         if (window.WeatherSystem && disaster.weatherPreset) {
@@ -289,18 +355,23 @@ class RiverTelemetryManager {
         if (!hudEl) return;
         // Sandbox locations don't have a mapped USGS river gauge; hide telemetry box
         hudEl.classList.add("is-hidden");
-        hudEl.innerHTML = "";
+        hudEl.replaceChildren();
     }
 
     showLoadingState(station) {
         const hudEl = document.getElementById("river-telemetry-hud");
         if (!hudEl) return;
         hudEl.classList.remove("is-hidden");
-        hudEl.innerHTML = `
-            <div class="telemetry-inner">
-                <span class="telemetry-title"><i class="fas fa-spinner fa-spin"></i> Polling USGS NWIS Station...</span>
-            </div>
-        `;
+        hudEl.replaceChildren();
+        const inner = document.createElement("div");
+        inner.className = "telemetry-inner";
+        const span = document.createElement("span");
+        span.className = "telemetry-title";
+        const icon = document.createElement("i");
+        icon.className = "fas fa-spinner fa-spin";
+        span.append(icon, document.createTextNode(" Polling USGS NWIS Station..."));
+        inner.appendChild(span);
+        hudEl.appendChild(inner);
     }
 }
 

@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: floodgame
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=optional
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ENABLE_CUSTOM_MAPS
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: floodgame-db
+          property: connectionString
+      - key: ADMIN_KEY
+        generateValue: true
+
+databases:
+  - name: floodgame-db
+    plan: free
+    databaseName: floodgame
+    user: floodgame_user

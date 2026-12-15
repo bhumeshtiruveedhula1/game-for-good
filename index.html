@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="./css/style.css?v=28">
   <link rel="stylesheet" href="./css/aiTutor.css?v=19">
   <link rel="stylesheet" href="./css/floodIntelligence.css?v=1">
-  <script src="./libs/jquery-1.9.1/jquery.min.js"></script>
+  <script src="./libs/jquery-3.7.1/jquery.min.js"></script>
   <script>
     window.GOOGLE_MAPS_API_KEY = window.GOOGLE_MAPS_API_KEY || "";
   </script>
@@ -1902,7 +1902,9 @@
     doc.body.appendChild(banner);
 
     const content = doc.createElement("div");
-    content.innerHTML = reportBody.innerHTML;
+    Array.from(reportBody.childNodes).forEach(node => {
+      content.appendChild(doc.importNode(node, true));
+    });
     doc.body.appendChild(content);
 
     const footer = doc.createElement("div");
@@ -2599,25 +2601,26 @@
 
   }
 
-  $(".mitigation-name").hover(function (event) {
-    document.getElementById("infoBoxHeader").innerText = infoBoxDict[this.innerText]["Header"];
-    document.getElementById("infoBoxContent").innerText = infoBoxDict[this.innerText]["Content"];
-    // $(".info-deneme").css({ top: event.clientY, left: event.clientX }).show();
-    $(".info-deneme").show()
-  }, function () {
+  $(".mitigation-name").on("mouseenter", function () {
+    const info = infoBoxDict[this.textContent.trim()];
+    if (!info) return;
+    document.getElementById("infoBoxHeader").textContent = info.Header;
+    document.getElementById("infoBoxContent").textContent = info.Content;
+    $(".info-deneme").show();
+  }).on("mouseleave", function () {
     $(".info-deneme").hide();
   });
-  $("#buildingOptionsSelect").hover(function () {
+  $("#buildingOptionsSelect").on("mouseenter", function () {
     $(".info-denemee").show();
-  }, function () {
+  }).on("mouseleave", function () {
     $(".info-denemee").hide();
-  })
+  });
 
-  $("#show_risks").hover(function () {
+  $("#show_risks").on("mouseenter", function () {
     $(".show_risks").show();
-  }, function () {
+  }).on("mouseleave", function () {
     $(".show_risks").hide();
-  })
+  });
 </script>
 <script>
   const allRanges = document.querySelectorAll(".range-wrap");
@@ -2636,7 +2639,7 @@
     const min = range.min ? range.min : 0;
     const max = range.max ? range.max : 100;
     const newVal = Number(((val - min) * 100) / (max - min));
-    bubble.innerHTML = val;
+    bubble.textContent = val;
 
     // Sorta magic numbers based on size of the native UI thumb
     bubble.style.left = `calc(${newVal}% + (${8 - newVal * 0.15}px))`;

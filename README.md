@@ -12,16 +12,23 @@ Developed by the [Hydroinformatics Lab (IHI Lab) at Tulane University](https://h
 
 ---
 
-## Competition build • Milestones 1–2C
+## Competition release candidate • Overview & attribution
 
-The competition team stabilized the upstream game for browser play (M1), built the numerical strategist and OpenVINO CPU pair-interaction model (M2B), and integrated live Flood Intelligence strategy recommendations into gameplay (M2C). See [contribution history](CONTRIBUTIONS.md), [M1 regression results](M1_REGRESSION_RESULTS.csv), [M2C regression results](M2C_REGRESSION_RESULTS.csv), [M2C integration report](M2C_INTEGRATION_REPORT.md), [strategist API reference](STRATEGIST_API.md), [AI setup](AI_SETUP.md), [model card](AI_MODEL_CARD.md), [security changes](SECURITY_CHANGES.md) and [deployment guide](DEPLOYMENT_GUIDE.md).
+This branch (`competition/release-candidate`) builds upon [FloodGame](https://github.com/uihilab/FloodGame) while preserving the original hydrological equations, city maps, damage curves, and mitigation pricing. The repository separates upstream work from competition additions:
+
+- **Original FloodGame (Tulane IHI Lab)**: 3D Three.js r116dev city scenes, six historical US disaster maps, connected flood-fill simulation (threshold 55), building damage/population accounting, purchase controls, weather/USGS helpers, rule-based Guide, and PostgreSQL/PostgREST logging gateway.
+- **Competition stabilization (M1)**: Hardened file/database/API access, added direct PostgreSQL support and tests, removed external upstream telemetry, vendored offline browser assets, fixed purchase/refund/demolition math, and disabled unsimulated actions.
+- **Numerical strategist & OpenVINO model (M2B)**: Implemented `backend/strategist/` deterministic single/pair simulator engine, compact MLP pair-interaction surrogate (`ai/artifacts/strategist.*`), and optional native `openvino-node` CPU batch inference verified against exact simulation.
+- **Live strategy engine & release hardening (M2C & M3 Priority A)**: Connected `window.floodIntelligenceBridge`, persistent worker execution (`POST /api/strategist/analyze`), Flood Intelligence panel (`js/floodIntelligence.js`), cyan intervention highlights, simulator exposure overlay, strict live-state parity, jQuery `3.7.1` security upgrade, bounded rate limiting, and [Render deployment configuration](render.yaml).
+
+See [contribution history](CONTRIBUTIONS.md), [M2C integration report](M2C_INTEGRATION_REPORT.md), [strategist API reference](STRATEGIST_API.md), [AI setup](AI_SETUP.md), [model card](AI_MODEL_CARD.md), [security changes](SECURITY_CHANGES.md), and [deployment guide](DEPLOYMENT_GUIDE.md).
 
 ## Run locally
 
-Use Node.js 24 or newer with npm, a WebGL-capable desktop browser and hardware acceleration. This build was tested on Windows with Node 24.11.1 and npm 11.7.0. Python, Google credentials and a database are unnecessary for the built-in scenarios.
+Use Node.js 24 or newer with npm, a WebGL-capable desktop browser and hardware acceleration. Python, Google credentials and a database are unnecessary for the built-in scenarios.
 
-1. Obtain the competition source tree or check out `competition/m1-stabilization` in a repository containing these changes. Open a terminal in the directory containing package.json and server.js.
-2. Run the following commands. The first needs access to npm or a populated cache. In Windows PowerShell use `npm.cmd` if script execution is restricted.
+1. Obtain the competition source tree and open a terminal in the repository root directory containing `package.json` and `server.js`.
+2. Run the following commands. Use `npm ci --omit=optional` if native `openvino-node` is not desired or unsupported on the target host (deterministic recommendations remain available). In Windows PowerShell use `npm.cmd` if script execution is restricted.
 
    ```sh
    npm ci
@@ -109,8 +116,6 @@ This work is supported by the **National Science Foundation (NSF)** under the Pa
 ## Citation & References
 
 If you use FloodGame in your research, software, or teaching, please cite the official journal publication:
-
-* **Demiray, B. Z., Yusuf, S., Enes, Y., & Ibrahim, D. (2025).** FloodGame: An interactive 3D serious game on flood mitigation for disaster awareness and education. Environmental Modelling & Software, 188(1364–8152), 106418. [https://doi.org/10.1016/j.envsoft.2025.106418]
 
 ### Related Lab Publications
 * **Demiray, B. Z., Sermet, Y., Yildirim, E., & Demir, I. (2025).** FloodGame: An interactive 3D serious game on flood mitigation for disaster awareness and education. *Environmental Modelling & Software*, 188, 106418. [https://doi.org/10.1016/j.envsoft.2025.106418](https://doi.org/10.1016/j.envsoft.2025.106418)

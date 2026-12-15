@@ -77,7 +77,7 @@ Unknown top-level, state, scenario, metric, or tile properties are rejected (`40
   - `surfaceFloodInsurance`: optional boolean
   - `demolished`: optional boolean (requires canonical surface tile; cannot combine with active surface mitigations)
 - `unsupportedChanges`: Optional array; any non-empty array is rejected (`422 UNSUPPORTED_LIVE_STATE`), e.g., when the player used Add Structure, Change Tile, or Relocate Structure.
-- `metrics`: Optional parity check object (`totalLoss`, `affectedPeople`, `affectedBuildings`, `floodedCritical`, `remainingBudget`). Reconstructed baseline metrics must agree with `metrics`:
+- `metrics`: Required parity check object (`totalLoss`, `affectedPeople`, `affectedBuildings`, `floodedCritical`, `remainingBudget`). Missing `metrics` returns `400 MISSING_METRICS` so live-state parity cannot be bypassed. Reconstructed baseline metrics must agree with `metrics`:
   - `|reconstructed.totalLoss - metrics.totalLoss| <= 1`
   - `|reconstructed.remainingBudget - metrics.remainingBudget| <= 1`
   - Exact integer equality for `affectedPeople`, `affectedBuildings`, and `floodedCritical`.
@@ -212,13 +212,19 @@ All errors return JSON without stack traces:
 
 | HTTP Status | `code` | Meaning |
 |---:|---|---|
-| `400` | `INVALID_CITY`, `OUT_OF_RANGE`, `DUPLICATE_TILE`, `UNKNOWN_PROPERTY`, `INVALID_SPENDING_CAP`, `UNSUPPORTED_THRESHOLD`, `MALFORMED_STATE`, `TOO_MANY_TILES`, etc. | Request failed input validation |
+| `400` | `INVALID_CITY`, `OUT_OF_RANGE`, `DUPLICATE_TILE`, `UNKNOWN_PROPERTY`, `INVALID_SPENDING_CAP`, `UNSUPPORTED_THRESHOLD`, `MALFORMED_STATE`, `MISSING_METRICS`, `TOO_MANY_TILES`, etc. | Request failed input validation |
 | `409` | `STATE_MISMATCH` | Reconstructed simulation metrics disagree with live client metrics |
 | `409` | `STRATEGIST_BUSY` | Another analysis request is already running on the worker |
 | `413` | `Request rejected` | Request payload exceeds `512kb` |
 | `422` | `UNSUPPORTED_LIVE_STATE` | Live city contains structural/terrain mutations outside the supported mutable overlay |
+| `429` | `RATE_LIMITED` | Client exceeded the conservative `10` requests/minute public strategist limit (`Retry-After` header set) |
 | `503` | `STRATEGIST_WORKER_FAILED` / `STRATEGIST_WORKER_EXITED` | Worker exited unexpectedly and will restart on the next request |
 | `504` | `STRATEGIST_TIMEOUT` | Worker exceeded computation timeout and was terminated and reset |
+
+### Public Abuse Protection & Proxy Trust
+
+- Bounded in-memory per-IP rate limiting applies before JSON body parsing: `10` requests/minute on `POST /api/strategist/analyze`, `60` requests/minute on `POST /log`, and `120` requests/minute on authenticated admin log endpoints, returning HTTP `429` with `Retry-After`.
+- Express `trust proxy` defaults to `false` so spoofed client `X-Forwarded-For` headers cannot bypass rate limits. Only when `RENDER=true` does the server trust a single reverse-proxy hop (`app.set("trust proxy", 1)`).
 
 ## Frontend Bridge: `window.floodIntelligenceBridge`
 

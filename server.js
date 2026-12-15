@@ -11,6 +11,8 @@ const { validateAnalyzeRequest, StrategistValidationError } = require("./backend
 
 const app = express();
 app.disable("x-powered-by");
+// Trust a single reverse proxy only when running under the documented Render hosting environment.
+app.set("trust proxy", process.env.RENDER === "true" ? 1 : false);
 const port = Number(process.env.PORT || 3005);
 const adminKey = Buffer.from((process.env.ADMIN_KEY || "").trim());
 const connectionString = process.env.DATABASE_URL?.trim();
@@ -24,6 +26,66 @@ const json = express.json({ limit: "16kb", inflate: false });
 const strategistJson = express.json({ limit: "512kb", inflate: false });
 const strategistService = createStrategistService();
 app.locals.strategistService = strategistService;
+
+function createRateLimiter({ windowMs, max, maxKeys = 5000, message }) {
+    const buckets = new Map();
+    return function rateLimit(req, res, next) {
+        const now = Date.now();
+        const key = req.ip || req.socket?.remoteAddress || "unknown";
+        let entry = buckets.get(key);
+        if (!entry || now >= entry.resetAt) {
+            if (!entry && buckets.size >= maxKeys) {
+                for (const [k, v] of buckets) {
+                    if (now >= v.resetAt) buckets.delete(k);
+                }
+                if (buckets.size >= maxKeys) {
+                    const oldestKey = buckets.keys().next().value;
+                    if (oldestKey !== undefined) buckets.delete(oldestKey);
+                }
+            }
+            entry = { count: 0, resetAt: now + windowMs };
+        } else {
+            buckets.delete(key);
+        }
+        entry.count += 1;
+        buckets.set(key, entry);
+        const remaining = Math.max(0, max - entry.count);
+        const retryAfterSeconds = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+        res.set("X-RateLimit-Limit", String(max));
+        res.set("X-RateLimit-Remaining", String(remaining));
+        if (entry.count > max) {
+            res.set("Retry-After", String(retryAfterSeconds));
+            return res.status(429).json({
+                error: message,
+                code: "RATE_LIMITED",
+                retryAfterSeconds
+            });
+        }
+        next();
+    };
+}
+
+const strategistRateLimitMax = Math.max(1, Number(process.env.STRATEGIST_RATE_LIMIT_MAX || 10));
+const logRateLimitMax = Math.max(1, Number(process.env.LOG_RATE_LIMIT_MAX || 60));
+const strategistLimiter = createRateLimiter({
+    windowMs: 60000,
+    max: strategistRateLimitMax,
+    maxKeys: 5000,
+    message: "Too many strategy analysis requests. Please wait before retrying."
+});
+const logLimiter = createRateLimiter({
+    windowMs: 60000,
+    max: logRateLimitMax,
+    maxKeys: 5000,
+    message: "Too many chat log requests. Please wait before retrying."
+});
+const adminLimiter = createRateLimiter({
+    windowMs: 60000,
+    max: 120,
+    maxKeys: 2000,
+    message: "Too many administrative requests. Please wait before retrying."
+});
+app.locals.createRateLimiter = createRateLimiter;
 
 function databaseWarning(err) {
     const reason = {
@@ -132,7 +194,7 @@ async function handleLogs(req, res) {
 }
 
 app.get("/health", (req, res) => res.json({ status: "ok" }));
-app.post("/api/strategist/analyze", strategistJson, async (req, res) => {
+app.post("/api/strategist/analyze", strategistLimiter, strategistJson, async (req, res) => {
     try {
         validateAnalyzeRequest(req.body);
     } catch (err) {
@@ -159,11 +221,11 @@ app.post("/api/strategist/analyze", strategistJson, async (req, res) => {
         res.status(500).json({ error: "Strategy computation failed", code: "STRATEGIST_ERROR" });
     }
 });
-app.post("/log", json, handleLogs);
-app.get("/get-logs", admin, handleLogs);
-app.get("/logs/:id", admin, handleLogs);
-app.patch("/logs/:id", admin, json, handleLogs);
-app.delete("/logs/:id", admin, handleLogs);
+app.post("/log", logLimiter, json, handleLogs);
+app.get("/get-logs", adminLimiter, admin, handleLogs);
+app.get("/logs/:id", adminLimiter, admin, handleLogs);
+app.patch("/logs/:id", adminLimiter, admin, json, handleLogs);
+app.delete("/logs/:id", adminLimiter, admin, handleLogs);
 
 // The generator writes shared files. Only allow explicit local development use.
 const localMaps = process.env.NODE_ENV === "development" && process.env.ENABLE_CUSTOM_MAPS === "true";
@@ -193,7 +255,7 @@ app.post("/generate-map", (req, res, next) => {
 });
 
 const publicPaths = [
-    /^libs\/jquery-1\.9\.1\/jquery\.min\.js$/,
+    /^libs\/jquery-3\.7\.1\/jquery\.min\.js$/,
     /^libs\/bulma-0\.9\.3\/css\/bulma\.min\.css$/,
     /^libs\/fontawesome-free-5\.15\.4\/(?:css\/(?:fontawesome|solid)\.min\.css|webfonts\/fa-solid-900\.woff2)$/,
     /^index\.html$/,
