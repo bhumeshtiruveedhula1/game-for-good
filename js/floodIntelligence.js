@@ -592,8 +592,33 @@
                         expenses: state.expenses,
                         stateRevision: state.stateRevision,
                         stateFingerprint: state.stateFingerprint,
-                        scenario: state.scenario,
-                        metrics: state.metrics,
+                        scenario: state.scenario
+                            ? {
+                                  cityId: state.scenario.cityId,
+                                  scenarioMode: state.scenario.scenarioMode,
+                                  weatherPreset: state.scenario.weatherPreset,
+                                  floodThreshold: state.scenario.floodThreshold,
+                                  graphicsQuality: state.scenario.graphicsQuality,
+                                  isCustomMap: state.scenario.isCustomMap,
+                                  simulationStatus: state.scenario.simulationStatus,
+                                  isFlooded: state.scenario.isFlooded,
+                              }
+                            : undefined,
+                        metrics: state.metrics
+                            ? {
+                                  totalLoss: state.metrics.totalLoss,
+                                  affectedPeople: state.metrics.affectedPeople,
+                                  totalPeople: state.metrics.totalPeople,
+                                  affectedBuildings: state.metrics.affectedBuildings,
+                                  totalBuildings: state.metrics.totalBuildings,
+                                  floodedCritical: state.metrics.floodedCritical,
+                                  totalCritical: state.metrics.totalCritical,
+                                  remainingBudget: state.metrics.remainingBudget,
+                                  expenses: state.metrics.expenses,
+                                  baselineUnmitigatedLoss: state.metrics.baselineUnmitigatedLoss,
+                                  avoidedLoss: state.metrics.avoidedLoss,
+                              }
+                            : undefined,
                         changedTiles: state.changedTiles,
                         unsupportedChanges: state.unsupportedChanges,
                     },

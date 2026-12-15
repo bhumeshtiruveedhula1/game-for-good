@@ -5,6 +5,19 @@
     pointer-events: none !important;
 }
 
+#modal-js-example .menu-container {
+    margin-left: auto !important;
+    margin-right: auto !important;
+    max-width: min(940px, calc(100vw - 48px));
+}
+
+#modal-js-example .menu-settings-row {
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: min(920px, calc(100vw - 48px));
+    padding: 8px 18px;
+}
+
 .m3-menu-row {
     margin-top: 2px;
     padding: 8px 18px;
@@ -53,10 +66,10 @@
     text-align: center;
 }
 
-/* HUD Mode / Objective / Tutorial Strip (top-right, above Flood Intelligence toggle) */
+/* HUD Mode / Objective / Tutorial Strip (top-right, below top-hud-bar and above Flood Intelligence toggle) */
 .m3-hud-controls {
     position: fixed;
-    top: 96px;
+    top: 118px;
     right: 20px;
     z-index: 1044;
     display: inline-flex;
@@ -64,7 +77,23 @@
     gap: 8px;
     flex-wrap: wrap;
     justify-content: flex-end;
-    max-width: 520px;
+    max-width: 560px;
+}
+
+.fi-toggle-btn,
+.fi-panel {
+    top: 156px !important;
+}
+
+.fi-panel {
+    max-height: calc(100vh - 260px) !important;
+}
+
+@media (min-width: 901px) {
+    .left-hud-panel {
+        top: 118px !important;
+        max-height: calc(100vh - 225px) !important;
+    }
 }
 
 .m3-hud-pill {
