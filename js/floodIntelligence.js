@@ -126,6 +126,10 @@
         if (!panel) return;
         const isHidden = panel.classList.contains("is-hidden");
         const shouldOpen = typeof forceState === "boolean" ? forceState : isHidden;
+        if (shouldOpen && window.floodGamePlayMode === "manual") {
+            updatePanelVisibility(false);
+            return false;
+        }
         updatePanelVisibility(shouldOpen);
     };
 
@@ -237,6 +241,7 @@
             `Located ${targetAction.title} at (${targetAction.row}, ${targetAction.column}) — ${targetAction.targetLabel}.`,
             true
         );
+        window.dispatchEvent(new CustomEvent("floodgame:intel_located", { detail: { row: targetAction.row, column: targetAction.column, action: targetAction } }));
     }
 
     function handleInspect(rec, targetAction) {
@@ -270,6 +275,7 @@
             `Opened ${targetAction.title} at (${targetAction.row}, ${targetAction.column}) in Abilities. Confirm the purchase using the existing mitigation checkbox.`,
             true
         );
+        window.dispatchEvent(new CustomEvent("floodgame:intel_located", { detail: { row: targetAction.row, column: targetAction.column, action: targetAction } }));
     }
 
     function buildMetric(label, value, good) {
@@ -522,6 +528,10 @@
     }
 
     async function runAnalysis() {
+        if (window.floodGamePlayMode === "manual") {
+            setBanner("fi-error-banner", "Flood Intelligence is disabled in Manual Challenge mode.", true);
+            return;
+        }
         if (isAnalyzing) return;
         const bridge = getBridge();
         if (!bridge || !bridge.isReady()) {
@@ -622,6 +632,17 @@
                 stateFingerprint: requestFingerprint,
             };
             renderResult(payload);
+            window.dispatchEvent(new CustomEvent("floodgame:analysis_complete", {
+                detail: {
+                    ok: true,
+                    requestedEngine: payload.requestedEngine || engine,
+                    actualEngine: payload.actualEngine,
+                    fallbackReason: payload.fallbackReason || null,
+                    inference: payload.inference || null,
+                    elapsedMs: payload.elapsedMs || null,
+                    recommendations: Array.isArray(payload.recommendations) ? payload.recommendations : []
+                }
+            }));
         } catch (err) {
             currentResult = null;
             clearRenderedResults();
@@ -688,7 +709,11 @@
 
             if (reason === "simulation_ready") {
                 if (toggleBtn && panel && panel.classList.contains("is-hidden")) {
-                    toggleBtn.classList.remove("is-hidden");
+                    if (window.floodGamePlayMode !== "manual") {
+                        toggleBtn.classList.remove("is-hidden");
+                    } else {
+                        toggleBtn.classList.add("is-hidden");
+                    }
                 }
                 userEditedSpendingCap = false;
                 pendingPairTracker = null;

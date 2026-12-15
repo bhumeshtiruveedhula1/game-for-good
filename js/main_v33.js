@@ -420,6 +420,9 @@ async function main(opts, list_of_files, game_graphics_opt, explicitCityId) {
             scenarioMode: window.selectedScenarioMode || "live",
             weatherPreset: window.selectedWeatherPreset || "clear",
             floodThreshold: 55,
+            budgetGiven: budgetGiven,
+            gameplayMode: window.floodGamePlayMode || "standard",
+            challengeObjective: window.floodChallengeObjective || "none",
             graphicsQuality: String(game_graphics_opt ?? "1"),
             isCustomMap: opts !== 0,
             simulationStatus: playBtnEl ? playBtnEl.value : "start",
@@ -444,6 +447,12 @@ async function main(opts, list_of_files, game_graphics_opt, explicitCityId) {
             expenses,
             baselineUnmitigatedLoss: totalCostAtTheStart,
             avoidedLoss: totalCostAtTheStart - totalLoss,
+            initialEffectedPeople,
+            initialEffectedBuilding,
+            initialEffectedCriticalBuilding,
+            initialTotalPeople: initialPeople,
+            initialTotalBuildings: initialBuilding,
+            initialTotalCritical: initialCriticalBuilding,
         };
     }
 
@@ -4283,6 +4292,14 @@ async function main(opts, list_of_files, game_graphics_opt, explicitCityId) {
         if (leftPanel) {
             leftPanel.classList.remove("is-hidden");
         }
+        window.dispatchEvent(new CustomEvent("floodgame:tile_selected", {
+            detail: {
+                row: row,
+                column: column,
+                isBuilding: isBuildingStructure(row, column),
+                type: surfaceTiles[row] && surfaceTiles[row][column] ? surfaceTiles[row][column].type : null
+            }
+        }));
     };
 
     function convertFloodWallHeighttoSelectedIndex(value) {
@@ -5628,6 +5645,17 @@ async function main(opts, list_of_files, game_graphics_opt, explicitCityId) {
                 clearColorOfRiskyRegions();
                 //element.innerHTML = "Time is up!";
                 element.innerHTML = "Done!";
+                if (!window.floodRunCompletedRecorded) {
+                    var btnEl = document.getElementById("sim-play-btn");
+                    if (btnEl && btnEl.value === "finish") {
+                        btnEl.value = "again";
+                        btnEl.innerHTML = '<i class="fas fa-redo"></i> Start Again';
+                        updateGameProgressReport();
+                        var md = document.getElementById("modalDetails");
+                        if (md) md.classList.add("is-active");
+                    }
+                    window.dispatchEvent(new CustomEvent("floodgame:run_completed", { detail: { trigger: "timer_expired" } }));
+                }
             } else {
                 time = new Date(msLeft);
                 hours = time.getUTCHours();
@@ -6526,6 +6554,7 @@ async function main(opts, list_of_files, game_graphics_opt, explicitCityId) {
         if (playBtn) {
             playBtn.onclick = function () {
                 if (this.value == "start") {
+                    window.floodPlayStartedAt = Date.now();
                     document.getElementById("clockDiv").style.display = "inline-flex";
                     countdown("clockDiv", 10, 0);
                     this.value = "finish";
@@ -6536,6 +6565,7 @@ async function main(opts, list_of_files, game_graphics_opt, explicitCityId) {
                     finishGame = 1000000;
                     this.value = "again";
                     this.innerHTML = '<i class="fas fa-redo"></i> Start Again';
+                    window.dispatchEvent(new CustomEvent("floodgame:run_completed", { detail: { trigger: "finish_button" } }));
 
                     // Open Economic & Financial Results Report modal automatically
                     const modalDetails = document.getElementById("modalDetails");
@@ -6569,6 +6599,9 @@ async function main(opts, list_of_files, game_graphics_opt, explicitCityId) {
         if (reportBtn) {
             reportBtn.onclick = function () {
                 updateGameProgressReport();
+                if (window.floodResultsComparison) {
+                    window.floodResultsComparison.refreshDashboard();
+                }
             };
         }
 
@@ -6769,7 +6802,7 @@ window.generateCustomMap = generateCustomMap;
 function clearMapsUI() {
     document.getElementById("modal-js-example").classList.remove("is-active");
     // Show top and bottom HUD bars, and minimap radar!
-    var hudEls = document.querySelectorAll(".top-left-hud-panel, .top-hud-bar, .bottom-hud-bar, .top-hud-toggle-btn, .minimap-hud");
+    var hudEls = document.querySelectorAll(".top-left-hud-panel, .top-hud-bar, .bottom-hud-bar, .top-hud-toggle-btn, .minimap-hud, #m3-hud-controls");
     for (var i = 0; i < hudEls.length; i++) {
         hudEls[i].classList.remove("is-hidden");
     }
@@ -6780,7 +6813,7 @@ function clearMapsUI() {
 function showMapsUI() {
     document.getElementById("modal-js-example").classList.add("is-active");
     // Hide all HUD elements
-    var hudEls = document.querySelectorAll(".top-left-hud-panel, .top-hud-bar, .bottom-hud-bar, .left-hud-panel, .top-hud-toggle-btn, .minimap-hud, #fi-toggle-btn, #fi-panel");
+    var hudEls = document.querySelectorAll(".top-left-hud-panel, .top-hud-bar, .bottom-hud-bar, .left-hud-panel, .top-hud-toggle-btn, .minimap-hud, #fi-toggle-btn, #fi-panel, #m3-hud-controls, #m3-tutorial-card");
     for (var i = 0; i < hudEls.length; i++) {
         hudEls[i].classList.add("is-hidden");
     }

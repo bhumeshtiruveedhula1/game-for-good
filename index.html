@@ -15,12 +15,15 @@
   <link rel="stylesheet" href="./css/style.css?v=28">
   <link rel="stylesheet" href="./css/aiTutor.css?v=19">
   <link rel="stylesheet" href="./css/floodIntelligence.css?v=1">
+  <link rel="stylesheet" href="./css/m3Features.css?v=1">
   <script src="./libs/jquery-3.7.1/jquery.min.js"></script>
   <script>
     window.GOOGLE_MAPS_API_KEY = window.GOOGLE_MAPS_API_KEY || "";
   </script>
   <script defer src="./js/aiTutor_v22.js"></script>
   <script defer src="./js/floodIntelligence.js?v=1"></script>
+  <script defer src="./js/resultsComparison.js?v=1"></script>
+  <script defer src="./js/tutorialManager.js?v=1"></script>
   <script src="./js/weather.js"></script>
   <script src="./js/riverTelemetry.js"></script>
   <script src="./js/minimap.js?v=radar_v12"></script>
@@ -827,6 +830,7 @@
         </p>
       </header>
       <section class="modal-card-body">
+        <div id="m3-results-comparison-root"></div>
         <div class="game-reports">
           <div>
             <h2 style="color: #3e8ed0">Social Vulnerability</h2>
@@ -1053,8 +1057,12 @@
         </div>
       </section>
       <footer class="modal-card-foot"
-        style="background-color: #668aa3; display: flex; justify-content: space-between; align-items: center; padding: 16px 24px;">
+        style="background-color: #668aa3; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 20px;">
         <button class="report-export-btn" onclick="exportReportPDF()"> Export as PDF</button>
+        <div class="m3-replay-actions">
+          <button id="m3-replay-manual-btn" class="m3-replay-btn is-manual" type="button">Replay as Manual Challenge</button>
+          <button id="m3-replay-assisted-btn" class="m3-replay-btn is-assisted" type="button">Replay as Assisted Challenge</button>
+        </div>
         <button class="report-close-btn-footer"
           onclick="document.getElementById('modalDetails').classList.remove('is-active');"> Close / Exit</button>
       </footer>
@@ -1159,6 +1167,33 @@
         style="flex: 1; background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(255,255,255,0.2); border-radius: 20px; padding: 6px 14px; color: white; font-size: 0.8rem; outline: none;">
       <button aria-label="Send question" onclick="sendAIChatMessage()"
         style="background: #A0AEC0; border: none; border-radius: 50%; width: 32px; height: 32px; color: #0f172a; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center;">➤</button>
+    </div>
+  </div>
+
+  <!-- Mode, Mission & Tutorial HUD Strip -->
+  <div id="m3-hud-controls" class="m3-hud-controls is-hidden">
+    <span id="m3-mode-badge" class="m3-hud-pill">Standard Play</span>
+    <span id="m3-objective-badge" class="m3-hud-pill is-objective is-hidden"></span>
+    <button id="hud-tutorial-btn" class="m3-tutorial-launch-btn" type="button" title="Start or replay guided tutorial">
+      <i class="fas fa-graduation-cap"></i>
+      <span>Tutorial</span>
+    </button>
+  </div>
+
+  <!-- Optional Context-Sensitive Onboarding Card -->
+  <div id="m3-tutorial-card" class="m3-tutorial-card is-hidden" role="region" aria-label="Interactive Tutorial">
+    <div class="m3-tutorial-top">
+      <span id="m3-tutorial-step-tag" class="m3-tutorial-step-tag">Tutorial</span>
+      <button id="m3-tutorial-skip-btn" class="m3-tutorial-btn" type="button">Skip Tutorial</button>
+    </div>
+    <div class="m3-tutorial-progress">
+      <div id="m3-tutorial-progress-fill" class="m3-tutorial-progress-fill" style="width: 12.5%;"></div>
+    </div>
+    <h3 id="m3-tutorial-title" class="m3-tutorial-title">Move the Camera</h3>
+    <p id="m3-tutorial-desc" class="m3-tutorial-desc"></p>
+    <div class="m3-tutorial-footer">
+      <span style="font-size: 0.72rem; color: #94a3b8;">Optional guide — never purchases automatically.</span>
+      <button id="m3-tutorial-next-btn" class="m3-tutorial-btn is-primary" type="button">Next Step</button>
     </div>
   </div>
 
@@ -1643,6 +1678,49 @@
       </div>
 
       <p style="font-size:0.8rem;text-align:center">Weather is visual only. The game does not simulate rainfall runoff.</p>
+
+      <!-- M3 Gameplay Mode Selector -->
+      <div class="menu-settings-row m3-menu-row">
+        <span class="settings-label">Gameplay Mode:</span>
+        <div class="m3-mode-grid" id="gameplay-mode-group">
+          <label class="m3-radio-pill" title="Standard FloodGame with optional Flood Intelligence and Guide">
+            <input type="radio" name="game-play-mode" value="standard" checked>
+            Standard Play
+          </label>
+          <label class="m3-radio-pill" title="Disables Flood Intelligence and Guide for unassisted comparison">
+            <input type="radio" name="game-play-mode" value="manual">
+            Manual Challenge
+          </label>
+          <label class="m3-radio-pill" title="Enables simulator & OpenVINO strategy recommendations and records assisted comparison outcomes">
+            <input type="radio" name="game-play-mode" value="assisted">
+            Assisted Challenge
+          </label>
+        </div>
+      </div>
+
+      <!-- M3 Optional Mission Objective Selector -->
+      <div class="menu-settings-row m3-menu-row">
+        <span class="settings-label">Mission Objective (Optional):</span>
+        <div class="m3-challenge-grid" id="challenge-objective-group">
+          <label class="m3-radio-pill">
+            <input type="radio" name="challenge-objective" value="none" checked>
+            Free Play
+          </label>
+          <label class="m3-radio-pill" title="Minimize simulated population exposure ($50M budget, threshold 55)">
+            <input type="radio" name="challenge-objective" value="protect_community">
+            Protect the Community
+          </label>
+          <label class="m3-radio-pill" title="Reduce flooded critical buildings ($50M budget, threshold 55)">
+            <input type="radio" name="challenge-objective" value="infrastructure_guardian">
+            Infrastructure Guardian
+          </label>
+          <label class="m3-radio-pill" title="Maximize avoided modeled loss per dollar spent ($50M budget, threshold 55)">
+            <input type="radio" name="challenge-objective" value="smart_spending">
+            Smart Spending
+          </label>
+        </div>
+      </div>
+
       <button class="launch-button button is-static" id="start-map-init" onclick="startGame(sendStartInformation())">
         Launch Simulation &raquo;
       </button>
@@ -2078,6 +2156,7 @@
 
     // Toggle AI Tutor Chat Bubble Window
     if (type === 'ai-guide') {
+      if (window.floodGamePlayMode === 'manual') return;
       toggleAITutorBubble();
       document.querySelector(".left-hud-panel").classList.add("is-hidden");
       return;
@@ -2766,6 +2845,9 @@
 
     window.selectedScenarioMode = scenarioMode;
     window.selectedWeatherPreset = weatherPreset;
+    if (window.floodResultsComparison) {
+      window.floodResultsComparison.readMenuSelections();
+    }
 
     if (!document.getElementById("map-selection-grid-container").classList.contains("is-hidden")) {
       var idOfMap = document.querySelector(".selected-map").id;

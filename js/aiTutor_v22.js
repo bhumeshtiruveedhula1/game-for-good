@@ -264,6 +264,11 @@
         const isHidden = bubble.classList.contains("is-hidden");
         const shouldShow = (typeof forceState !== "undefined") ? forceState : isHidden;
 
+        if (shouldShow && window.floodGamePlayMode === "manual") {
+            bubble.classList.add("is-hidden");
+            return false;
+        }
+
         if (shouldShow) {
             if (typeof window.toggleFloodIntelligence === "function") window.toggleFloodIntelligence(false);
             if (typeof updateAIAdvisorContent === "function") updateAIAdvisorContent();

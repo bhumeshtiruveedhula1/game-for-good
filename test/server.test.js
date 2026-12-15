@@ -30,7 +30,8 @@ test("public game files and liveness only", async t => {
     const call = await gateway(t);
     assert.deepEqual(await (await call("/health")).json(), { status: "ok" });
     for (const path of ["/", "/index.html", "/js/main_v33.js", "/js/floodIntelligence.js",
-        "/css/floodIntelligence.css", "/libs/jquery-3.7.1/jquery.min.js", "/libs/threejs/three.module.js",
+        "/js/resultsComparison.js", "/js/tutorialManager.js",
+        "/css/floodIntelligence.css", "/css/m3Features.css", "/libs/jquery-3.7.1/jquery.min.js", "/libs/threejs/three.module.js",
         "/sources/maps/des_moines/GroundTiles.json", "/models/polyModels/Textures/SPB_City%20Hall.png"]) {
         assert.equal((await call(path)).status, 200, path);
     }
