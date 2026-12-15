@@ -12,9 +12,9 @@ Developed by the [Hydroinformatics Lab (IHI Lab) at Tulane University](https://h
 
 ---
 
-## Competition build • Milestone 1
+## Competition build • Milestones 1–2C
 
-The competition team is stabilizing the upstream game for browser play. See [contribution history](CONTRIBUTIONS.md), [regression results](M1_REGRESSION_RESULTS.csv), [release report](M1_STABILIZATION_REPORT.md), [security changes](SECURITY_CHANGES.md) and [deployment guide](DEPLOYMENT_GUIDE.md).
+The competition team stabilized the upstream game for browser play (M1), built the numerical strategist and OpenVINO CPU pair-interaction model (M2B), and integrated live Flood Intelligence strategy recommendations into gameplay (M2C). See [contribution history](CONTRIBUTIONS.md), [M1 regression results](M1_REGRESSION_RESULTS.csv), [M2C regression results](M2C_REGRESSION_RESULTS.csv), [M2C integration report](M2C_INTEGRATION_REPORT.md), [strategist API reference](STRATEGIST_API.md), [AI setup](AI_SETUP.md), [model card](AI_MODEL_CARD.md), [security changes](SECURITY_CHANGES.md) and [deployment guide](DEPLOYMENT_GUIDE.md).
 
 ## Run locally
 
@@ -42,7 +42,8 @@ Copy .env.example to .env locally using `Copy-Item .env.example .env` if you nee
 2. Drag to orbit, scroll to zoom and right-drag or use arrow keys to pan. Use **Risk** to see vulnerable areas. Click a tile and open **Abilities** to see options and prices.
 3. Spend the $50 million budget on flood walls, sandbags, elevation, insurance or relocation. For relocation choose an open park as the destination. Demolition removes a building for $250. Uncheck a purchased wall or sandbag to undo it.
 4. Open **Guide** for rule-based advice about the city and budget. It matches keywords to preset answers. It has no inference model and cannot change your city.
-5. Click **Finish** during the countdown or wait for it to expire. Review losses, affected people and the flooded share of critical buildings. Close the report to see the flooded city.
+5. Open **Flood Intelligence** (top-right button or **INTEL** in the bottom bar) to analyze your current city state for simulator-verified flood walls, sandbags, elevation upgrades, and nearby defense pairs across **Protect People**, **Economic Efficiency**, and **Protect Infrastructure**. Choose **Simulation Strategist — Recommended** (deterministic default) or **Intel OpenVINO Strategist — Experimental** (CPU neural pair shortlisting when `openvino-node` is installed), toggle **Show Flood Exposure**, and use **Locate** / **Inspect** to highlight tiles and pre-fill the existing purchase controls for manual confirmation.
+6. Click **Finish** during the countdown or wait for it to expire. Review losses, affected people and the flooded share of critical buildings. Close the report to see the flooded city.
 
 ## What the game measures
 
@@ -80,7 +81,7 @@ FloodGame comes with 6 historical US flood disaster scenarios:
 
 ## API
 
-The Node service serves the frontend and same-origin JSON API. GET /health checks liveness. POST /log accepts session_id, role (user or assistant), message and optional location. GET /get-logs accepts an optional session_id filter. GET, PATCH and DELETE /logs/:id manage one row. All log reads and modifications require x-api-key. POST /generate-map is unavailable by default.
+The Node service serves the frontend and same-origin JSON API. `GET /health` checks liveness. `POST /api/strategist/analyze` validates a compact live-state overlay and runs simulator/OpenVINO strategy optimization on a persistent worker thread (see [STRATEGIST_API.md](STRATEGIST_API.md)). `POST /log` accepts `session_id`, `role` (`user` or `assistant`), `message` and optional `location`. `GET /get-logs` accepts an optional `session_id` filter. `GET`, `PATCH` and `DELETE /logs/:id` manage one row. All log reads and modifications require `x-api-key`. `POST /generate-map` is unavailable by default.
 
 ## License and credits
 

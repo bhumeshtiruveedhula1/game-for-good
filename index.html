@@ -14,11 +14,13 @@
   <link rel="stylesheet" href="./libs/fontawesome-free-5.15.4/css/solid.min.css">
   <link rel="stylesheet" href="./css/style.css?v=28">
   <link rel="stylesheet" href="./css/aiTutor.css?v=19">
+  <link rel="stylesheet" href="./css/floodIntelligence.css?v=1">
   <script src="./libs/jquery-1.9.1/jquery.min.js"></script>
   <script>
     window.GOOGLE_MAPS_API_KEY = window.GOOGLE_MAPS_API_KEY || "";
   </script>
   <script defer src="./js/aiTutor_v22.js"></script>
+  <script defer src="./js/floodIntelligence.js?v=1"></script>
   <script src="./js/weather.js"></script>
   <script src="./js/riverTelemetry.js"></script>
   <script src="./js/minimap.js?v=radar_v12"></script>
@@ -187,6 +189,14 @@
         <i class="fas fa-robot"></i>
       </div>
       <span class="hud-circle-btn-label">GUIDE</span>
+    </div>
+    <!-- Flood Intelligence Strategist Button -->
+    <div class="hud-circle-btn-container" data-tool="intelligence" onclick="window.toggleFloodIntelligence && window.toggleFloodIntelligence()">
+      <div class="hud-circle-btn intelligence"
+        style="background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%); color: #ffffff; box-shadow: 0 0 14px rgba(14, 165, 233, 0.45);">
+        <i class="fas fa-shield-alt"></i>
+      </div>
+      <span class="hud-circle-btn-label">INTEL</span>
     </div>
 
   </div>
@@ -1151,6 +1161,108 @@
         style="background: #A0AEC0; border: none; border-radius: 50%; width: 32px; height: 32px; color: #0f172a; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center;">➤</button>
     </div>
   </div>
+
+  <!-- Collapsible Flood Intelligence Panel -->
+  <button id="fi-toggle-btn" class="fi-toggle-btn is-hidden" type="button" aria-label="Open Flood Intelligence panel">
+    <span class="fi-toggle-dot"></span>
+    <span>Flood Intelligence</span>
+  </button>
+
+  <aside id="fi-panel" class="fi-panel is-hidden" aria-label="Flood Intelligence">
+    <header class="fi-header">
+      <div>
+        <h2 class="fi-title"><i class="fas fa-shield-alt"></i> Flood Intelligence</h2>
+        <p class="fi-subtitle">Explore simulator-verified flood mitigation strategies.</p>
+      </div>
+      <button id="fi-close-btn" class="fi-close-btn" type="button" aria-label="Close Flood Intelligence">&times;</button>
+    </header>
+
+    <div class="fi-body">
+      <div class="fi-controls-card">
+        <div class="fi-field">
+          <label class="fi-label" for="fi-objective">Objective</label>
+          <select id="fi-objective" class="fi-select">
+            <option value="protect_people" selected>Protect People</option>
+            <option value="economic_efficiency">Economic Efficiency</option>
+            <option value="protect_infrastructure">Protect Infrastructure</option>
+          </select>
+        </div>
+
+        <div class="fi-field">
+          <label class="fi-label" for="fi-engine">Strategy Engine</label>
+          <select id="fi-engine" class="fi-select">
+            <option value="deterministic" selected>Simulation Strategist — Recommended</option>
+            <option value="openvino">Intel OpenVINO Strategist — Experimental</option>
+          </select>
+        </div>
+
+        <p class="fi-engine-note">
+          The learned model estimates interactions between nearby defenses. All returned strategies are verified by the game simulator.
+        </p>
+
+        <div class="fi-field">
+          <label class="fi-label" for="fi-spending-cap">
+            <span>Spending Limit ($)</span>
+            <span id="fi-spending-cap-formatted">Available: $50,000,000</span>
+          </label>
+          <div class="fi-cap-row">
+            <input id="fi-spending-cap" class="fi-input" type="number" min="0" step="1000" value="50000000">
+            <button id="fi-full-budget-btn" class="fi-mini-btn" type="button">Full Budget</button>
+          </div>
+        </div>
+
+        <div class="fi-actions-row">
+          <button id="fi-analyze-btn" class="fi-analyze-btn" type="button">
+            <i class="fas fa-search"></i>
+            <span>Analyze Current City</span>
+          </button>
+          <button id="fi-clear-highlights-btn" class="fi-secondary-btn" type="button" disabled>
+            Clear Highlights
+          </button>
+        </div>
+      </div>
+
+      <div class="fi-exposure-box">
+        <label class="fi-exposure-toggle-label">
+          <span>Show Flood Exposure</span>
+          <input id="fi-exposure-toggle" type="checkbox">
+        </label>
+        <div class="fi-legend">
+          <span class="fi-legend-item"><span class="fi-swatch fi-swatch-neutral"></span> Neutral: not highlighted</span>
+          <span class="fi-legend-item"><span class="fi-swatch fi-swatch-exposure"></span> Orange/red: simulated flood exposure</span>
+          <span class="fi-legend-item"><span class="fi-swatch fi-swatch-cyan"></span> Cyan: recommended intervention</span>
+        </div>
+        <div class="fi-engine-note">Simulator-derived flood exposure layer (not neural inference).</div>
+      </div>
+
+      <div id="fi-loading" class="fi-loading is-hidden" role="status">
+        <span class="fi-spinner"></span>
+        <span>Analyzing current city with FloodGame simulator...</span>
+      </div>
+
+      <div id="fi-error-banner" class="fi-banner fi-banner-error is-hidden" role="alert"></div>
+      <div id="fi-stale-banner" class="fi-banner fi-banner-warn is-hidden" role="status"></div>
+      <div id="fi-pair-progress-banner" class="fi-banner fi-banner-warn is-hidden" role="status"></div>
+      <div id="fi-action-status" class="fi-banner fi-banner-info is-hidden" role="status"></div>
+      <div id="fi-attribution-banner" class="fi-banner fi-banner-info is-hidden" role="status"></div>
+
+      <div id="fi-empty-state" class="fi-banner fi-banner-warn is-hidden">
+        No useful legal interventions found for the current city state and spending limit.
+      </div>
+
+      <div id="fi-recommendations" class="fi-cards"></div>
+      <div id="fi-best-learned-pair" class="fi-cards is-hidden"></div>
+
+      <details id="fi-diagnostics" class="fi-diagnostics is-hidden">
+        <summary>Diagnostics &amp; Runtime</summary>
+        <div id="fi-diag-grid" class="fi-diag-grid"></div>
+      </details>
+
+      <div class="fi-disclaimer">
+        Training labels come from FloodGame&rsquo;s simplified educational inundation model. They are not validated real-world flood forecasts. Use only to explore the six game maps; not valid for emergency planning, engineering, insurance, or public spending.
+      </div>
+    </div>
+  </aside>
   <div class="modal closeableModel" id="modalInfo">
     <div class="modal-background"></div>
     <div class="modal-card">

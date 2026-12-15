@@ -29,13 +29,15 @@ async function gateway(t, config = {}) {
 test("public game files and liveness only", async t => {
     const call = await gateway(t);
     assert.deepEqual(await (await call("/health")).json(), { status: "ok" });
-    for (const path of ["/", "/index.html", "/js/main_v33.js", "/libs/threejs/three.module.js",
+    for (const path of ["/", "/index.html", "/js/main_v33.js", "/js/floodIntelligence.js",
+        "/css/floodIntelligence.css", "/libs/threejs/three.module.js",
         "/sources/maps/des_moines/GroundTiles.json", "/models/polyModels/Textures/SPB_City%20Hall.png"]) {
         assert.equal((await call(path)).status, 200, path);
     }
     for (const path of ["/.env", "/.env.example", "/.git/config", "/server.js", "/setup.sql", "/README.md",
         "/js/config.js", "/js/config.example.js", "/sources/maps/map_generator.py", "/package.json",
         "/ai/data/pairs.jsonl", "/ai/artifacts/strategist.bin", "/backend/strategist/optimizer.mjs",
+        "/backend/strategist/worker.mjs", "/backend/strategist/service.js", "/backend/strategist/validator.mjs",
         "/package-lock.json", "/node_modules/express/package.json", "/test/server.test.js",
         "/sources/maps/custom/meta.json", "/scratch/", "/js/%2e%2e%2fserver.js", "/%73erver.js"]) {
         assert.equal((await call(path)).status, 404, path);

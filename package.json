@@ -5,7 +5,7 @@
   "main": "server.js",
   "engines": { "node": ">=24" },
   "scripts": {
-    "test": "node --test test/server.test.js test/simulation.test.mjs test/strategist.test.mjs",
+    "test": "node --test test/server.test.js test/simulation.test.mjs test/strategist.test.mjs test/integration.test.mjs",
     "start": "node server.js"
   },
   "repository": {

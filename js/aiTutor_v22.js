@@ -265,6 +265,7 @@
         const shouldShow = (typeof forceState !== "undefined") ? forceState : isHidden;
 
         if (shouldShow) {
+            if (typeof window.toggleFloodIntelligence === "function") window.toggleFloodIntelligence(false);
             if (typeof updateAIAdvisorContent === "function") updateAIAdvisorContent();
             bubble.classList.remove("is-hidden");
             setInputEnabled(true);

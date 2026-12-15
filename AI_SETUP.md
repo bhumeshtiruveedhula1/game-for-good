@@ -1,6 +1,6 @@
 # Running the FloodGame numerical strategist
 
-Run from the repository root in PowerShell. The original `npm start` command still launches only the game. The strategist has no HTTP endpoint or UI. Node 24.11.1, npm 11.7.0 and Python 3.11.9 on Windows were used for this run.
+Run from the repository root in PowerShell. `npm start` launches the game together with the integrated Flood Intelligence panel and `POST /api/strategist/analyze` worker endpoint (see [STRATEGIST_API.md](STRATEGIST_API.md) and [M2C_INTEGRATION_REPORT.md](M2C_INTEGRATION_REPORT.md)). Node 24.11.1, npm 11.7.0 and Python 3.11.9 on Windows were used for this run.
 
 ## Use the supplied model
 
@@ -11,7 +11,7 @@ node ai/check_inference.mjs
 npm.cmd test
 ```
 
-The optional native package is pinned to 2026.5.1. The inference check requires that package and reports CPU compilation, normalized parity with PyTorch and warmed tensor timings. The default optimizer runs without it. The Node tests skip native parity when the package is absent and skip the database lifecycle when `TEST_DATABASE_URL` is unset. For the database test, initialize a disposable PostgreSQL database with `setup.sql` and set `TEST_DATABASE_URL` in the process environment. Never point tests at production.
+The optional native package is pinned to 2026.5.1. The inference check requires that package and reports CPU compilation, normalized parity with PyTorch and warmed tensor timings. The default optimizer (`Simulation Strategist — Recommended`) runs without it. When `openvino-node` is omitted (`npm ci --omit=optional`), the server and game continue operating normally and OpenVINO requests fall back cleanly to simulation-based recommendations (`OpenVINO unavailable — using simulation-based recommendations.`). The Node tests skip native parity when the package is absent and skip the database lifecycle when `TEST_DATABASE_URL` is unset. For the database test, initialize a disposable PostgreSQL database with `setup.sql` and set `TEST_DATABASE_URL` in the process environment. Never point tests at production. Set `STRATEGIST_TIMEOUT_MS` (default `30000`) to adjust the persistent worker computation timeout.
 
 ```powershell
 node --input-type=module -e "import {loadSnapshot} from './backend/strategist/simulation.mjs'; import {recommend} from './backend/strategist/optimizer.mjs'; const s=loadSnapshot('des_moines'); console.log(JSON.stringify(await recommend(s,s.totalAvailableMoney,'protect_people'),null,2))"
@@ -76,4 +76,4 @@ npm.cmd start
 node ..\FloodGame-Audit\M2B\cdp_smoke.mjs
 ```
 
-The offline test blocks external traffic, selects Des Moines, checks the canvas and camera, buys a four-foot wall and advances through the results screen. Browser profiles, logs, local database files and credentials are outside the repository.
+The offline test blocks external traffic, selects Des Moines, checks the canvas and camera, buys a four-foot wall and advances through the results screen. M2C end-to-end browser verification scripts (`..\FloodGame-Audit\M2C\test_m2c_browser.mjs` and `test_m2c_missing_ov.mjs`) additionally verify all six maps, live state synchronization, deterministic and OpenVINO UI flows, tile highlighting, existing purchase integration, stale invalidation, and missing-OpenVINO fallback offline on localhost. Browser profiles, logs, local database files and credentials are outside the repository.

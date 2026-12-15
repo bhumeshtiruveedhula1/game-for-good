@@ -20,7 +20,66 @@ const buildingModelFallback = {
     "Shel1": "Res1", "Shel2": "Res2", "Shel3": "Res3"
 };
 
-async function main(opts, list_of_files, game_graphics_opt) {
+let gameStateRevision = 0;
+let activeBridgeImpl = null;
+
+function emitStateChange(reason, detail = {}) {
+    gameStateRevision += 1;
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(new CustomEvent("floodgame:statechange", {
+            detail: {
+                stateRevision: gameStateRevision,
+                reason,
+                ...detail,
+            },
+        }));
+    }
+    return gameStateRevision;
+}
+
+window.floodIntelligenceBridge = Object.freeze({
+    isReady() {
+        return Boolean(activeBridgeImpl && activeBridgeImpl.isReady());
+    },
+    getCurrentState() {
+        return activeBridgeImpl ? activeBridgeImpl.getCurrentState() : null;
+    },
+    getCurrentScenario() {
+        return activeBridgeImpl ? activeBridgeImpl.getCurrentScenario() : null;
+    },
+    getCurrentMetrics() {
+        return activeBridgeImpl ? activeBridgeImpl.getCurrentMetrics() : null;
+    },
+    getStateRevision() {
+        return gameStateRevision;
+    },
+    getStateFingerprint() {
+        return activeBridgeImpl ? activeBridgeImpl.getStateFingerprint() : null;
+    },
+    focusTile(row, column) {
+        return activeBridgeImpl ? activeBridgeImpl.focusTile(row, column) : false;
+    },
+    highlightTile(row, column, options) {
+        return activeBridgeImpl ? activeBridgeImpl.highlightTile(row, column, options) : false;
+    },
+    highlightTiles(tiles) {
+        return activeBridgeImpl ? activeBridgeImpl.highlightTiles(tiles) : false;
+    },
+    clearHighlights() {
+        return activeBridgeImpl ? activeBridgeImpl.clearHighlights() : false;
+    },
+    setFloodExposureVisible(visible) {
+        return activeBridgeImpl ? activeBridgeImpl.setFloodExposureVisible(visible) : false;
+    },
+    isFloodExposureVisible() {
+        return activeBridgeImpl ? activeBridgeImpl.isFloodExposureVisible() : false;
+    },
+    openMitigationControls(action) {
+        return activeBridgeImpl ? activeBridgeImpl.openMitigationControls(action) : false;
+    },
+});
+
+async function main(opts, list_of_files, game_graphics_opt, explicitCityId) {
 
     // A building can move onto a wall tile after purchase. Refund only what was paid.
     const barrierPayments = new WeakMap();
@@ -257,6 +316,33 @@ async function main(opts, list_of_files, game_graphics_opt) {
         }
     }
 
+    var activeCityId = explicitCityId || (function () {
+        if (opts !== 0) return "custom";
+        var first = Array.isArray(list_of_files) ? list_of_files[0] : "";
+        var match = typeof first === "string" ? first.match(/sources\/maps\/([^/]+)\//i) : null;
+        return match ? match[1] : "unknown";
+    })();
+    var initialGroundWater = new Array(numberOfRows);
+    var initialSurfaceType = new Array(numberOfRows);
+    for (var r = 0; r < numberOfRows; r++) {
+        initialGroundWater[r] = new Array(numberOfColumns);
+        initialSurfaceType[r] = new Array(numberOfColumns);
+        for (var c = 0; c < numberOfColumns; c++) {
+            initialGroundWater[r][c] = Boolean(groundTiles[r][c] && groundTiles[r][c].type === "water");
+            var stInit = surfaceTiles[r][c];
+            initialSurfaceType[r][c] = (stInit && stInit !== 0 && stInit.type) ? stInit.type : null;
+        }
+    }
+    var demolishedCoords = new Set();
+    var unsupportedMutations = [];
+    var intelligenceHighlightedTiles = [];
+    var floodExposureEnabled = false;
+    var intelHighlightFrames = [];
+    var intelHighlightMaterial = null;
+    var exposureSegments = null;
+    var exposureMaterial = null;
+    var tintedBuildingObjects = new Set();
+
     [meshDict, meshDictIndex] = createMeshes(countMap);
     //console.log(meshDict);
     //console.log("meshDict is created!!!");
@@ -326,6 +412,365 @@ async function main(opts, list_of_files, game_graphics_opt) {
             console.error("No surfaceTile at", r, c);
         }
     };
+
+    function getBridgeScenario() {
+        var playBtnEl = document.getElementById("sim-play-btn");
+        return {
+            cityId: activeCityId,
+            scenarioMode: window.selectedScenarioMode || "live",
+            weatherPreset: window.selectedWeatherPreset || "clear",
+            floodThreshold: 55,
+            graphicsQuality: String(game_graphics_opt ?? "1"),
+            isCustomMap: opts !== 0,
+            simulationStatus: playBtnEl ? playBtnEl.value : "start",
+            isFlooded: Boolean(isFlood),
+        };
+    }
+
+    function getBridgeMetrics() {
+        var totalLoss = calculateTotalDamage();
+        var [totalPeople, affectedPeople] = findNumberofEffectedPeople();
+        var [totalBuildings, affectedBuildings] = findNumberOfEffectedBuilding();
+        var [totalCritical, floodedCritical] = findCriticalBuildingInformations();
+        return {
+            totalLoss,
+            affectedPeople,
+            totalPeople,
+            affectedBuildings,
+            totalBuildings,
+            floodedCritical,
+            totalCritical,
+            remainingBudget: totalAvailableMoney,
+            expenses,
+            baselineUnmitigatedLoss: totalCostAtTheStart,
+            avoidedLoss: totalCostAtTheStart - totalLoss,
+        };
+    }
+
+    function buildCompactMutableState() {
+        var changedTiles = [];
+        var unsupported = unsupportedMutations.slice();
+        for (var r = 0; r < numberOfRows; r++) {
+            for (var c = 0; c < numberOfColumns; c++) {
+                var g = groundTiles[r][c];
+                var s = surfaceTiles[r][c];
+                var coordKey = r + "," + c;
+                var isDemolished = demolishedCoords.has(coordKey) && (!s || s === 0);
+
+                var isWaterNow = Boolean(g && g.type === "water");
+                if (isWaterNow !== initialGroundWater[r][c]) {
+                    unsupported.push({ action: "ground_water_changed", row: r, column: c });
+                }
+
+                var currentSurfaceType = (s && s !== 0 && s.type) ? s.type : null;
+                if (currentSurfaceType !== null && currentSurfaceType !== initialSurfaceType[r][c]) {
+                    unsupported.push({ action: "surface_structure_changed", row: r, column: c, type: currentSurfaceType });
+                } else if (currentSurfaceType === null && initialSurfaceType[r][c] !== null && !demolishedCoords.has(coordKey)) {
+                    unsupported.push({ action: "surface_structure_removed", row: r, column: c });
+                }
+
+                if (s && s !== 0 && ((s.Dryfloodproofing || 0) > 0 || (s.Wetfloodproofing || 0) > 0)) {
+                    unsupported.push({ action: "unsupported_floodproofing", row: r, column: c });
+                }
+
+                var fw = Number(g && g.floodWall ? g.floodWall : 0);
+                var gIns = Boolean(g && g.floodInsurance);
+                var sb = (s && s !== 0 && s.sandBag) ? Number(s.sandBag) : 0;
+                var el = (s && s !== 0 && s.elevateStructure) ? Number(s.elevateStructure) : 0;
+                var sIns = Boolean(s && s !== 0 && s.floodInsurance);
+
+                if (fw > 0 || sb > 0 || el > 0 || gIns || sIns || isDemolished) {
+                    changedTiles.push({
+                        row: r,
+                        column: c,
+                        floodWall: fw,
+                        sandBag: sb,
+                        elevateStructure: el,
+                        groundFloodInsurance: gIns,
+                        surfaceFloodInsurance: sIns,
+                        demolished: isDemolished,
+                    });
+                }
+            }
+        }
+
+        var fingerprint = [
+            activeCityId,
+            55,
+            totalAvailableMoney,
+            expenses,
+            changedTiles.map(function (t) {
+                return [
+                    t.row,
+                    t.column,
+                    t.floodWall,
+                    t.sandBag,
+                    t.elevateStructure,
+                    t.groundFloodInsurance ? 1 : 0,
+                    t.surfaceFloodInsurance ? 1 : 0,
+                    t.demolished ? 1 : 0,
+                ].join(":");
+            }).join("|"),
+            unsupported.length,
+        ].join("#");
+
+        return {
+            ready: true,
+            cityId: activeCityId,
+            floodThreshold: 55,
+            budgetGiven: budgetGiven,
+            remainingBudget: totalAvailableMoney,
+            expenses: expenses,
+            stateRevision: gameStateRevision,
+            stateFingerprint: fingerprint,
+            scenario: getBridgeScenario(),
+            metrics: getBridgeMetrics(),
+            changedTiles: changedTiles,
+            unsupportedChanges: unsupported,
+        };
+    }
+
+    function applyBuildingHighlightTint(row, column, hexColor, emissiveIntensity) {
+        if (!scene) return;
+        var obj = scene.getObjectByProperty("externalID", row + "_" + column);
+        if (!obj) return;
+        obj.traverse(function (child) {
+            if (!child.isMesh || !child.material) return;
+            var mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach(function (mat) {
+                if (!mat || !mat.emissive) return;
+                if (!mat.userData) mat.userData = {};
+                if (mat.userData.__origEmissiveHex === undefined) {
+                    mat.userData.__origEmissiveHex = mat.emissive.getHex();
+                    mat.userData.__origEmissiveIntensity = mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 0;
+                }
+                mat.emissive.setHex(hexColor);
+                mat.emissiveIntensity = emissiveIntensity;
+            });
+        });
+        tintedBuildingObjects.add(obj);
+    }
+
+    function restoreAllBuildingTints() {
+        tintedBuildingObjects.forEach(function (obj) {
+            if (!obj) return;
+            obj.traverse(function (child) {
+                if (!child.isMesh || !child.material) return;
+                var mats = Array.isArray(child.material) ? child.material : [child.material];
+                mats.forEach(function (mat) {
+                    if (!mat || !mat.emissive || !mat.userData || mat.userData.__origEmissiveHex === undefined) return;
+                    mat.emissive.setHex(mat.userData.__origEmissiveHex);
+                    mat.emissiveIntensity = mat.userData.__origEmissiveIntensity;
+                });
+            });
+        });
+        tintedBuildingObjects.clear();
+    }
+
+    function refreshOverlayVisuals() {
+        if (!scene) return;
+        restoreAllBuildingTints();
+
+        var risksBtn = document.getElementById("sim-risks-btn");
+        var risksActive = Boolean(risksBtn && risksBtn.value === "false");
+        if (risksActive) {
+            changeColorofRiskyAreas();
+        } else if (typeof borderSegments !== "undefined" && borderSegments && borderSegments.visible) {
+            clearColorOfRiskyRegions();
+        }
+
+        if (floodExposureEnabled) {
+            updateFloodInformation();
+            var expPositions = [];
+            var expColors = [];
+            for (var r = 0; r < numberOfRows; r++) {
+                for (var c = 0; c < numberOfColumns; c++) {
+                    var fObj = floodTiles[r][c];
+                    var sTile = surfaceTiles[r][c];
+                    if (fObj !== 0 && fObj.water_level > 0 && sTile && sTile !== 0 && isABuilding(sTile.type)) {
+                        var elevY = Math.max(groundTiles[r][c].elevation, isFlood ? 55 : groundTiles[r][c].elevation) + 1.5;
+                        expPositions.push(borderPosition(r, c, elevY, 50).flat(1));
+                        expColors.push([
+                            1, 0.35, 0.08, 1, 0.35, 0.08,
+                            1, 0.35, 0.08, 1, 0.35, 0.08,
+                            1, 0.35, 0.08, 1, 0.35, 0.08,
+                            1, 0.35, 0.08, 1, 0.35, 0.08
+                        ]);
+                        applyBuildingHighlightTint(r, c, 0xea580c, 0.55);
+                        if (risksActive && typeof borderSegments !== "undefined") {
+                            updateBorderColor(r, c, [1, 0.35, 0.08]);
+                        }
+                    }
+                }
+            }
+            if (exposureSegments) {
+                if (expPositions.length > 0) {
+                    var nextGeo = new LineSegmentsGeometry();
+                    nextGeo.setPositions(expPositions.flat(1));
+                    nextGeo.setColors(expColors.flat(1));
+                    if (exposureSegments.geometry) exposureSegments.geometry.dispose();
+                    exposureSegments.geometry = nextGeo;
+                    exposureSegments.visible = true;
+                } else {
+                    exposureSegments.visible = false;
+                }
+            }
+        } else if (exposureSegments) {
+            exposureSegments.visible = false;
+        }
+
+        for (var idx = 0; idx < intelHighlightFrames.length; idx++) {
+            var frame = intelHighlightFrames[idx];
+            var target = intelligenceHighlightedTiles[idx];
+            if (target && Number.isInteger(target.row) && Number.isInteger(target.column) &&
+                target.row >= 0 && target.row < numberOfRows && target.column >= 0 && target.column < numberOfColumns) {
+                var tileElev = groundTiles[target.row][target.column].elevation;
+                var frameElev = (isFlood && floodTiles[target.row]?.[target.column] ? 55 : tileElev) + 6.5;
+                frame.geometry.setPositions(borderPosition(target.row, target.column, frameElev, 50).flat(1));
+                frame.visible = true;
+                frame.updateMatrix();
+                applyBuildingHighlightTint(target.row, target.column, 0x00f0ff, 0.65);
+                if (risksActive && typeof borderSegments !== "undefined") {
+                    updateBorderColor(target.row, target.column, [0, 0.94, 1]);
+                }
+            } else {
+                frame.visible = false;
+            }
+        }
+    }
+
+    activeBridgeImpl = {
+        isReady() {
+            return Boolean(groundTiles && surfaceTiles && scene);
+        },
+        getCurrentState() {
+            return buildCompactMutableState();
+        },
+        getCurrentScenario() {
+            return getBridgeScenario();
+        },
+        getCurrentMetrics() {
+            return getBridgeMetrics();
+        },
+        getStateFingerprint() {
+            return buildCompactMutableState().stateFingerprint;
+        },
+        focusTile(row, column) {
+            if (!Number.isInteger(row) || !Number.isInteger(column) ||
+                row < 0 || row >= numberOfRows || column < 0 || column >= numberOfColumns || !cameraControls) {
+                return false;
+            }
+            var [x, z] = calculatePosition(row, column);
+            var y = (groundTiles[row]?.[column]?.elevation) ?? 40;
+            cameraControls.moveTo(x, y, z, true);
+            if (camera && camera.zoom < 1.05) {
+                cameraControls.zoomTo(1.1, true);
+            }
+            return true;
+        },
+        highlightTile(row, column, options = {}) {
+            if (!Number.isInteger(row) || !Number.isInteger(column) ||
+                row < 0 || row >= numberOfRows || column < 0 || column >= numberOfColumns) {
+                return false;
+            }
+            if (options && options.append) {
+                if (!intelligenceHighlightedTiles.some(function (t) { return t.row === row && t.column === column; })) {
+                    intelligenceHighlightedTiles.push({ row: row, column: column });
+                }
+            } else {
+                intelligenceHighlightedTiles = [{ row: row, column: column }];
+            }
+            refreshOverlayVisuals();
+            return true;
+        },
+        highlightTiles(tiles) {
+            if (!Array.isArray(tiles)) return false;
+            intelligenceHighlightedTiles = tiles
+                .filter(function (t) {
+                    return t && Number.isInteger(t.row) && Number.isInteger(t.column) &&
+                        t.row >= 0 && t.row < numberOfRows && t.column >= 0 && t.column < numberOfColumns;
+                })
+                .slice(0, 2)
+                .map(function (t) { return { row: t.row, column: t.column }; });
+            refreshOverlayVisuals();
+            return true;
+        },
+        clearHighlights() {
+            intelligenceHighlightedTiles = [];
+            refreshOverlayVisuals();
+            return true;
+        },
+        setFloodExposureVisible(visible) {
+            floodExposureEnabled = Boolean(visible);
+            refreshOverlayVisuals();
+            return floodExposureEnabled;
+        },
+        isFloodExposureVisible() {
+            return floodExposureEnabled;
+        },
+        openMitigationControls(action) {
+            if (!action || !Number.isInteger(action.row) || !Number.isInteger(action.column) ||
+                action.row < 0 || action.row >= numberOfRows || action.column < 0 || action.column >= numberOfColumns) {
+                return false;
+            }
+            var r = action.row;
+            var c = action.column;
+            var type = action.type;
+            var level = Number(action.level);
+
+            // Clear active bottom paint-tool mode so inspector selection works cleanly
+            document.querySelectorAll(".hud-circle-btn-container.active-tool").forEach(function (btn) {
+                btn.classList.remove("active-tool");
+            });
+
+            selectTile(r, c);
+            if (typeof window.filterMitigationCards === "function") {
+                window.filterMitigationCards(null);
+            }
+            if (typeof window.triggerAbilitiesTab === "function") {
+                window.triggerAbilitiesTab();
+            }
+
+            document.querySelectorAll("#mitigation-options .fi-recommended-control").forEach(function (el) {
+                el.classList.remove("fi-recommended-control");
+            });
+
+            var targetCard = null;
+            if (type === "floodwall") {
+                targetCard = document.getElementById("flood_wall_mit");
+                if (groundTiles[r]?.[c] && !groundTiles[r][c].floodWall && level >= 1 && level <= 4) {
+                    allMitigationsSelects[2].value = String(level);
+                    showBarrierCost(2, r, c);
+                }
+            } else if (type === "sandbag") {
+                targetCard = document.getElementById("sand_bag_mit");
+                if (surfaceTiles[r]?.[c] && !surfaceTiles[r][c].sandBag && level >= 1 && level <= 3) {
+                    allMitigationsSelects[3].value = String(level);
+                    showBarrierCost(3, r, c);
+                }
+            } else if (type === "elevate") {
+                targetCard = document.getElementById("elevate_structure_mit");
+                if (surfaceTiles[r]?.[c] && isBuildingStructure(r, c) && level >= 1 && level <= 10) {
+                    var currentElev = surfaceTiles[r][c].elevateStructure || 0;
+                    if (currentElev === 0) {
+                        elevateStructureSlider[0].value = String(level);
+                        updateElevateUI(level);
+                        var bType = surfaceTiles[r][c].type;
+                        allMitigationsCostTexts[7].textContent = "$" + nFormatter(getElevateStructureCost(bType, level), 1);
+                    }
+                }
+            }
+
+            if (targetCard) {
+                targetCard.classList.add("fi-recommended-control");
+                if (typeof targetCard.scrollIntoView === "function") {
+                    targetCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }
+            }
+            return Boolean(targetCard);
+        },
+    };
+    emitStateChange("simulation_ready", { cityId: activeCityId });
 
     const overlay = document.getElementById("sim-loading-overlay");
     if (overlay) {
@@ -1678,10 +2123,46 @@ async function main(opts, list_of_files, game_graphics_opt) {
         scene.add(wireframe_4);
         */
 
-        wireframe_4 = new LineSegments2(wireGeo3, wireMate);
+        var wireGeo4 = new LineSegmentsGeometry();
+        wireGeo4.setPositions(borderPosition(0, 0, findElevation(0, 0) + 4, 50).flat(1));
+        wireGeo4.setColors([0, 0.94, 1, 0, 0.94, 1, 0, 0.94, 1, 0, 0.94, 1, 0, 0.94, 1, 0, 0.94, 1, 0, 0.94, 1, 0, 0.94, 1]);
+
+        wireframe_4 = new LineSegments2(wireGeo4, wireMate);
         wireframe_4.name = "wireframe_4";
         wireframe_4.visible = false;
+        wireframe_4.renderOrder = 9999;
         scene.add(wireframe_4);
+
+        intelHighlightMaterial = new LineMaterial({ vertexColors: true, linewidth: 5, depthTest: false, transparent: true });
+        intelHighlightMaterial.resolution.set(window.innerWidth, window.innerHeight);
+
+        intelHighlightFrames = ["wireframe_intel_1", "wireframe_intel_2"].map(function (frameName) {
+            var geo = new LineSegmentsGeometry();
+            geo.setPositions(borderPosition(0, 0, findElevation(0, 0) + 6.5, 50).flat(1));
+            geo.setColors([
+                0, 0.94, 1, 0, 0.94, 1,
+                0, 0.94, 1, 0, 0.94, 1,
+                0, 0.94, 1, 0, 0.94, 1,
+                0, 0.94, 1, 0, 0.94, 1
+            ]);
+            var frame = new LineSegments2(geo, intelHighlightMaterial);
+            frame.name = frameName;
+            frame.visible = false;
+            frame.renderOrder = 10000;
+            scene.add(frame);
+            return frame;
+        });
+
+        exposureMaterial = new LineMaterial({ vertexColors: true, linewidth: 3, depthTest: true, transparent: true });
+        exposureMaterial.resolution.set(window.innerWidth, window.innerHeight);
+        var expGeo = new LineSegmentsGeometry();
+        expGeo.setPositions(borderPosition(0, 0, findElevation(0, 0) + 5.5, 50).flat(1));
+        expGeo.setColors([1, 0.35, 0.08, 1, 0.35, 0.08, 1, 0.35, 0.08, 1, 0.35, 0.08, 1, 0.35, 0.08, 1, 0.35, 0.08, 1, 0.35, 0.08, 1, 0.35, 0.08]);
+        exposureSegments = new LineSegments2(expGeo, exposureMaterial);
+        exposureSegments.name = "exposureSegments";
+        exposureSegments.visible = false;
+        exposureSegments.renderOrder = 9998;
+        scene.add(exposureSegments);
 
     };
 
@@ -1714,10 +2195,14 @@ async function main(opts, list_of_files, game_graphics_opt) {
 
     function onWindowResize() {
 
-        camera.aspect = document.getElementById("webgl-output").clientWidth / document.getElementById("webgl-output").clientHeight;
+        var w = document.getElementById("webgl-output").clientWidth;
+        var h = document.getElementById("webgl-output").clientHeight;
+        camera.aspect = w / h;
         camera.updateProjectionMatrix();
 
-        renderer.setSize(document.getElementById("webgl-output").clientWidth, document.getElementById("webgl-output").clientHeight);
+        renderer.setSize(w, h);
+        if (intelHighlightMaterial) intelHighlightMaterial.resolution.set(w, h);
+        if (exposureMaterial) exposureMaterial.resolution.set(w, h);
 
     };
 
@@ -2678,6 +3163,9 @@ async function main(opts, list_of_files, game_graphics_opt) {
         if (typeof borderSegments !== 'undefined' && borderSegments.visible) {
             changeColorofRiskyAreas();
         }
+        if (floodExposureEnabled || intelligenceHighlightedTiles.length > 0) {
+            refreshOverlayVisuals();
+        }
     }
 
     function guiCostUpdate() {
@@ -2763,6 +3251,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
                     onMitigationChanged();
                     updateTileInformationPanel();
                     updateTileOptions(r, c);
+                    emitStateChange("elevate_changed", { row: r, column: c, level: newH });
                 }
             }
         };
@@ -3384,6 +3873,9 @@ async function main(opts, list_of_files, game_graphics_opt) {
                         if (surfaceTiles && surfaceTiles[row] && surfaceTiles[row][column] && surfaceTiles[row][column].elevateStructure > 0) {
                             syncDefenseVisual(row, column);
                         }
+                        if (floodExposureEnabled || intelligenceHighlightedTiles.some(function (t) { return t.row === row && t.column === column; })) {
+                            refreshOverlayVisuals();
+                        }
                     });
 
             });
@@ -3541,7 +4033,9 @@ async function main(opts, list_of_files, game_graphics_opt) {
     }
 
     function isWireFrame(name) {
-        if (name == "wireframe_1" || name == "wireframe_2" || name == "borderSegments" || name == "wireframe_3" || name == "wireframe_4") {
+        if (name == "wireframe_1" || name == "wireframe_2" || name == "borderSegments" ||
+            name == "wireframe_3" || name == "wireframe_4" ||
+            name == "wireframe_intel_1" || name == "wireframe_intel_2" || name == "exposureSegments") {
             return true;
         }
         return false;
@@ -4202,6 +4696,8 @@ async function main(opts, list_of_files, game_graphics_opt) {
         syncDefenseVisual(row, column);
 
         charge(cost);
+        unsupportedMutations.push({ action: "relocate_structure", fromRow: sRow, fromColumn: sCol, row: row, column: column });
+        emitStateChange("relocate_structure", { fromRow: sRow, fromColumn: sCol, row: row, column: column });
         clearSelectedTile();
         fillSelectedTile(row, column);
 
@@ -4784,7 +5280,9 @@ async function main(opts, list_of_files, game_graphics_opt) {
         removeObject3D(model);
         surfaceTiles[row][column] = 0;
         changeTileType("parks", row, column);
+        demolishedCoords.add(row + "," + column);
         charge(cost);
+        emitStateChange("demolished", { row: row, column: column });
         return true;
     }
 
@@ -5644,6 +6142,8 @@ async function main(opts, list_of_files, game_graphics_opt) {
         }
         createBuilding(type, row, column);
         charge(cost);
+        unsupportedMutations.push({ action: "add_structure", row: row, column: column, type: type });
+        emitStateChange("add_structure", { row: row, column: column, type: type });
         return true;
     }
 
@@ -5655,6 +6155,8 @@ async function main(opts, list_of_files, game_graphics_opt) {
         if (!canAfford(cost)) return false;
         changeTileType(value, row, column);
         charge(cost);
+        unsupportedMutations.push({ action: "change_tile", row: row, column: column, value: value });
+        emitStateChange("change_tile", { row: row, column: column, value: value });
         return true;
     }
 
@@ -5684,6 +6186,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
             target[field] = height;
             barrierPayments.set(target, cost);
             charge(cost);
+            emitStateChange(index === 2 ? "floodwall_purchased" : "sandbag_purchased", { row, column, height });
         } else {
             const refund = barrierPayments.get(target);
             if (!refund) return rejectPurchase("No purchase to refund.");
@@ -5692,6 +6195,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
             expenses -= refund;
             totalAvailableMoney += refund;
             purchaseNotice("Refunded $" + refund.toLocaleString("en-US") + ".");
+            emitStateChange(index === 2 ? "floodwall_refunded" : "sandbag_refunded", { row, column });
         }
         return true;
     }
@@ -5801,6 +6305,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
                 surfaceTiles[r][c].floodInsurance = true;
                 groundTiles[r][c].floodInsurance = true;
                 charge(cost);
+                emitStateChange("insurance_purchased", { row: r, column: c });
             }
             // Insurance is removed
             else {
@@ -5810,6 +6315,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
                 // Refund Cost
                 expenses -= cost;
                 totalAvailableMoney += cost;
+                emitStateChange("insurance_refunded", { row: r, column: c });
             }
 
             // Update Panels & HUD
@@ -5877,6 +6383,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
                 syncDefenseVisual(r, c);
                 updateTileOptions(r, c);
                 updateTileInformationPanel();
+                emitStateChange("elevate_purchased", { row: r, column: c, level: sliderH });
             } else {
                 var appliedH = sTile.elevateStructure || 0;
                 if (appliedH > 0) {
@@ -5889,6 +6396,7 @@ async function main(opts, list_of_files, game_graphics_opt) {
                 syncDefenseVisual(r, c);
                 updateTileOptions(r, c);
                 updateTileInformationPanel();
+                emitStateChange("elevate_refunded", { row: r, column: c });
             }
             onMitigationChanged();
         };
@@ -6051,6 +6559,9 @@ async function main(opts, list_of_files, game_graphics_opt) {
                     clearColorOfRiskyRegions();
                     this.innerHTML = "Show Risks";
                     this.value = "true";
+                }
+                if (floodExposureEnabled || intelligenceHighlightedTiles.length > 0) {
+                    refreshOverlayVisuals();
                 }
             };
         }
@@ -6269,7 +6780,7 @@ function clearMapsUI() {
 function showMapsUI() {
     document.getElementById("modal-js-example").classList.add("is-active");
     // Hide all HUD elements
-    var hudEls = document.querySelectorAll(".top-left-hud-panel, .top-hud-bar, .bottom-hud-bar, .left-hud-panel, .top-hud-toggle-btn, .minimap-hud");
+    var hudEls = document.querySelectorAll(".top-left-hud-panel, .top-hud-bar, .bottom-hud-bar, .left-hud-panel, .top-hud-toggle-btn, .minimap-hud, #fi-toggle-btn, #fi-panel");
     for (var i = 0; i < hudEls.length; i++) {
         hudEls[i].classList.add("is-hidden");
     }
@@ -6284,6 +6795,7 @@ function showLoadFailure(error) {
 }
 
 function startGame(name) {
+    activeBridgeImpl = null;
     var loadingOverlay = document.getElementById("sim-loading-overlay");
     if (loadingOverlay) {
         loadingOverlay.style.opacity = "1";
@@ -6348,11 +6860,13 @@ function startGame(name) {
     bottomBtns.forEach(btn => btn.classList.remove("active-tool"));
 
     if (name[0] == 0) {
-        main(0, dictOfDefaultMaps[name[1]], name[2]).catch(showLoadFailure);
+        emitStateChange("map_or_scenario_change", { cityId: name[1], scenarioMode, weatherPreset });
+        main(0, dictOfDefaultMaps[name[1]], name[2], name[1]).catch(showLoadFailure);
         clearMapsUI();
     }
     else {
-        main(1, name[1], name[2]).catch(showLoadFailure);
+        emitStateChange("map_or_scenario_change", { cityId: "custom", scenarioMode, weatherPreset });
+        main(1, name[1], name[2], "custom").catch(showLoadFailure);
         clearMapsUI();
     }
 }

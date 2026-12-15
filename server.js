@@ -6,6 +6,8 @@ const { execFile } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { timingSafeEqual } = require("node:crypto");
+const { createStrategistService, StrategistServiceError } = require("./backend/strategist/service");
+const { validateAnalyzeRequest, StrategistValidationError } = require("./backend/strategist/validator.mjs");
 
 const app = express();
 app.disable("x-powered-by");
@@ -19,6 +21,9 @@ const pool = connectionString ? new Pool({
 }) : null;
 const mode = pool ? "PostgreSQL" : restUrl ? "PostgREST" : "disabled";
 const json = express.json({ limit: "16kb", inflate: false });
+const strategistJson = express.json({ limit: "512kb", inflate: false });
+const strategistService = createStrategistService();
+app.locals.strategistService = strategistService;
 
 function databaseWarning(err) {
     const reason = {
@@ -127,6 +132,33 @@ async function handleLogs(req, res) {
 }
 
 app.get("/health", (req, res) => res.json({ status: "ok" }));
+app.post("/api/strategist/analyze", strategistJson, async (req, res) => {
+    try {
+        validateAnalyzeRequest(req.body);
+    } catch (err) {
+        if (err instanceof StrategistValidationError) {
+            return res.status(err.status).json({
+                error: err.message,
+                code: err.code,
+                ...(err.details ? { details: err.details } : {})
+            });
+        }
+        return res.status(400).json({ error: "Invalid strategy request", code: "INVALID_REQUEST" });
+    }
+    try {
+        const result = await strategistService.analyze(req.body);
+        res.json(result);
+    } catch (err) {
+        if (err instanceof StrategistServiceError) {
+            return res.status(err.status).json({
+                error: err.message,
+                code: err.code,
+                ...(err.details ? { details: err.details } : {})
+            });
+        }
+        res.status(500).json({ error: "Strategy computation failed", code: "STRATEGIST_ERROR" });
+    }
+});
 app.post("/log", json, handleLogs);
 app.get("/get-logs", admin, handleLogs);
 app.get("/logs/:id", admin, handleLogs);
@@ -165,9 +197,9 @@ const publicPaths = [
     /^libs\/bulma-0\.9\.3\/css\/bulma\.min\.css$/,
     /^libs\/fontawesome-free-5\.15\.4\/(?:css\/(?:fontawesome|solid)\.min\.css|webfonts\/fa-solid-900\.woff2)$/,
     /^index\.html$/,
-    /^css\/(?:style|aiTutor)\.css$/,
+    /^css\/(?:style|aiTutor|floodIntelligence)\.css$/,
     /^css\/(?:img\/[\w-]+\.(?:png|jpg)|fonts\/[\w-]+\.(?:woff|cur))$/,
-    /^js\/(?:main_v33|aiTutor_v22|createWorldData|loadModels|location_ai_knowledge|minimap|riverTelemetry|weather)\.js$/,
+    /^js\/(?:main_v33|aiTutor_v22|createWorldData|loadModels|location_ai_knowledge|minimap|riverTelemetry|weather|floodIntelligence)\.js$/,
     /^libs\/(?:camera-controls|threejs(?:\/(?:core|math))?)\/[\w.-]+\.js$/,
     /^models\/(?:modelExternal|polyModels\/Models)\/[\w -]+\.(?:obj|mtl)$/,
     /^models\/polyModels\/Textures\/[\w -]+\.png$/,
